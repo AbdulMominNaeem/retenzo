@@ -41,6 +41,14 @@ export default function Automations({ restaurant, owner }) {
 
   async function toggle(a) { try { await api(`/automations/${a._id}/active`, { method: 'PATCH', body: { active: !a.active } }); load(); } catch (e) { setErr(e.message); } }
   async function del(a) { if (confirm(`Delete “${a.name}”?`)) { await api(`/automations/${a._id}`, { method: 'DELETE' }); load(); } }
+  async function runNow(a) {
+    setErr(''); setSaved('');
+    try {
+      const result = await api(`/automations/${a._id}/run-now`, { method: 'POST' });
+      setSaved(`Automation checked ${result.eligible} eligible customers and queued ${result.scheduled} messages`);
+      load();
+    } catch (e) { setErr(e.message); }
+  }
 
   const triggerLabels = { first_visit: 'After first visit', inactive: 'When customer goes quiet', spend_threshold: 'When customer reaches a spend level', birthday: 'On a customer birthday' };
 
@@ -97,7 +105,7 @@ export default function Automations({ restaurant, owner }) {
               <span className={a.active ? 'automation-status active' : 'automation-status'} />
               <div className="automation-name"><strong>{a.name}</strong><span>{triggerLabels[a.trigger.type]} · {a.channel}</span></div>
               <span className={a.active ? 'tag active-tag' : 'tag'}>{a.active ? 'Active' : 'Paused'}</span>
-              {owner && <div className="automation-actions"><button className="ghost" onClick={() => toggle(a)}>{a.active ? 'Pause' : 'Resume'}</button><button className="ghost danger-button" onClick={() => del(a)}>Delete</button></div>}
+              {owner && <div className="automation-actions"><button className="ghost" onClick={() => runNow(a)}>Run now</button><button className="ghost" onClick={() => toggle(a)}>{a.active ? 'Pause' : 'Resume'}</button><button className="ghost danger-button" onClick={() => del(a)}>Delete</button></div>}
             </article>
           ))}
           {!list.length && <div className="empty-state">No automations yet. Choose a preset above to get started.</div>}

@@ -2,6 +2,7 @@ const router = require('express').Router();
 const Automation = require('../models/Automation');
 const MessageLog = require('../models/MessageLog');
 const { requireRole } = require('../middleware/auth');
+const { runAutomationNow } = require('../services/automationEngine');
 
 const pick = (b = {}) => ({ name: b.name, trigger: b.trigger, channel: b.channel, delayMinutes: b.delayMinutes, capHours: b.capHours, template: b.template, active: b.active });
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -62,6 +63,15 @@ router.patch('/:id', requireRole('owner'), async (req, res) => {
 router.delete('/:id', requireRole('owner'), async (req, res) => {
   const r = await Automation.deleteOne({ _id: req.params.id }).catch(() => ({ deletedCount: 0 }));
   res.status(r.deletedCount ? 204 : 404).end();
+});
+
+router.post('/:id/run-now', requireRole('owner'), async (req, res) => {
+  try {
+    const automation = await Automation.findById(req.params.id);
+    if (!automation) return res.status(404).json({ error: 'Automation not found' });
+    if (!automation.active) return res.status(409).json({ error: 'Activate the automation before running it' });
+    res.json(await runAutomationNow(automation));
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 module.exports = router;

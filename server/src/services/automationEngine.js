@@ -107,4 +107,39 @@ function startWorker() {
   sweepAll().catch((e) => console.error(e));
 }
 
-module.exports = { onOrderCreated, sweepTenant, sweepAll, processDue, startWorker };
+async function runAutomationNow(auto) {
+  const now = new Date();
+  const channel = auto.channel;
+  const base = { [`consent.${channel}`]: true, unsubscribedAt: null };
+  let customers = [];
+
+  if (auto.trigger.type === 'first_visit') {
+    customers = await Customer.find({ ...base, 'stats.visits': { $gte: 1 } }).limit(1000);
+  } else if (auto.trigger.type === 'spend_threshold') {
+    customers = await Customer.find({ ...base, 'stats.totalSpend': { $gte: auto.trigger.amount || 0 } }).limit(1000);
+  } else if (auto.trigger.type === 'inactive') {
+    const cutoff = new Date(now.getTime() - (auto.trigger.days || 30) * 86400000);
+    customers = await Customer.find({ ...base, 'stats.lastVisitAt': { $lte: cutoff } }).limit(1000);
+  } else if (auto.trigger.type === 'birthday') {
+    const month = now.getUTCMonth() + 1;
+    const day = now.getUTCDate();
+    customers = await Customer.find({
+      ...base,
+      birthday: { $ne: null },
+      $expr: { $and: [{ $eq: [{ $month: '$birthday' }, month] }, { $eq: [{ $dayOfMonth: '$birthday' }, day] }] },
+    }).limit(1000);
+  }
+
+  let scheduled = 0;
+  for (const customer of customers) {
+    const key = `manual:${now.toISOString().slice(0, 10)}:${now.toISOString().slice(11, 16)}`;
+    const before = await MessageLog.countDocuments({ automationId: auto._id, customerId: customer._id });
+    await schedule(auto, customer, key);
+    const after = await MessageLog.countDocuments({ automationId: auto._id, customerId: customer._id });
+    if (after > before) scheduled++;
+  }
+  await processDue();
+  return { scheduled, eligible: customers.length };
+}
+
+module.exports = { onOrderCreated, sweepTenant, sweepAll, processDue, runAutomationNow, startWorker };
