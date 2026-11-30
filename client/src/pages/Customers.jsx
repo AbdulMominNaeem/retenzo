@@ -35,9 +35,14 @@ export default function Customers() {
   }
   async function exportData(id) {
     const d = await api(`/customers/${id}/export`);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
-    a.download = `customer-${id}.json`; a.click();
+    const customer = d.customer || {};
+    const headers = ['Record','Date','Name','Email','Phone','Visits','Total Spend','Loyalty Points','Status','Amount','Items','Channel','Details'];
+    const rows = [[ 'Customer', customer.createdAt || '', customer.name || '', customer.email || '', customer.phone || '', customer.stats?.visits || 0, customer.stats?.totalSpend || 0, customer.loyalty?.points || 0, customer.unsubscribedAt ? 'Unsubscribed' : 'Active', '', '', '', '' ]];
+    (d.orders || []).forEach((order) => rows.push(['Order', order.placedAt || '', customer.name || '', customer.email || '', customer.phone || '', '', '', '', order.status || '', order.total || 0, (order.items || []).map((item) => `${item.qty}x ${item.name}`).join('; '), '', '']));
+    (d.messages || []).forEach((message) => rows.push(['Message', message.sentAt || message.createdAt || '', customer.name || '', customer.email || '', customer.phone || '', '', '', '', message.status || '', '', '', message.channel || '', message.error || '']));
+    const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `customer-${customer.name || id}.csv`; link.click(); URL.revokeObjectURL(url);
   }
   async function toggleEmailConsent(customer) {
     setMsg('');

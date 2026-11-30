@@ -336,6 +336,7 @@ button.preset-card.active { background: var(--brand-soft); border: 2px solid var
 .danger-button { color: var(--danger); }
 
 .admin-toolbar { display: grid; grid-template-columns: minmax(220px, 1fr) 180px 30px; align-items: center; gap: 10px; }
+.admin-toolbar:has(select:nth-of-type(2)) { grid-template-columns: minmax(220px, 1fr) 180px 180px 30px; }
 .admin-create { border-left: 3px solid var(--brand); }
 .admin-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .admin-form-grid label { display: grid; gap: 5px; font-size: 12px; font-weight: 700; }

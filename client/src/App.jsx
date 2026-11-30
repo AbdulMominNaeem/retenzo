@@ -9,6 +9,7 @@ import Automations from './pages/Automations.jsx';
 import Integrations from './pages/Integrations.jsx';
 import Admin from './pages/Admin.jsx';
 import Deals from './pages/Deals.jsx';
+import Orders from './pages/Orders.jsx';
 
 export default function App() {
   const [me, setMe] = useState(null);
@@ -36,6 +37,7 @@ export default function App() {
             restaurant.mode === 'builtin_pos' && link('/pos', 'POS', '▣'),
             link('/automations', 'Automations', '↗'),
             owner && link('/deals', 'Deals', '◆'),
+            link('/orders', 'Orders', '▤'),
           ]}
         </div>
         <div className="nav-account">
@@ -60,6 +62,7 @@ export default function App() {
               <Route path="/automations" element={<Automations restaurant={restaurant} owner={owner} />} />
               <Route path="/integrations" element={owner ? <Integrations restaurant={restaurant} /> : <Navigate to="/" />} />
               <Route path="/deals" element={owner ? <Deals owner={owner} /> : <Navigate to="/" />} />
+              <Route path="/orders" element={<Orders />} />
               <Route path="*" element={<Navigate to="/" />} />
             </>
           )}

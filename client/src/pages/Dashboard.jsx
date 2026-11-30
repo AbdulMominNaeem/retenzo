@@ -24,6 +24,9 @@ export default function Dashboard() {
         {stat(money(d.revenue30d), 'Revenue')}
         {stat(d.messages30d?.sent || 0, 'Messages sent')}
         {stat((d.messages30d?.skipped || 0) + (d.messages30d?.failed || 0), 'Skipped / failed')}
+        {stat(money(d.averageOrderValue), 'Average order value')}
+        {stat(money(d.tax), 'Tax collected')}
+        {stat(money(d.discount), 'Discounts given')}
       </div>
       {d.admin && (
         <section className="card restaurant-performance">
@@ -35,6 +38,68 @@ export default function Dashboard() {
             ))}{!(d.restaurantRows || []).length && <tr><td colSpan="6" className="mute">No restaurants found.</td></tr>}</tbody>
           </table></div>
         </section>
+      )}
+      {!d.admin && (
+        <>
+          <section className="card">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Product performance</p>
+                <h3>Top-selling items</h3>
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Quantity</th>
+                    <th>Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(d.topItems || []).map((item) => (
+                    <tr key={item.name}>
+                      <td><strong>{item.name}</strong></td>
+                      <td>{item.quantity}</td>
+                      <td>{money(item.revenue)}</td>
+                    </tr>
+                  ))}
+                  {!(d.topItems || []).length && <tr><td colSpan="3" className="mute">No sales in this period.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="card">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Sales trend</p>
+                <h3>Daily revenue</h3>
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Orders</th>
+                    <th>Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(d.trend || []).map((row) => (
+                    <tr key={row._id}>
+                      <td>{row._id}</td>
+                      <td>{row.orders}</td>
+                      <td>{money(row.revenue)}</td>
+                    </tr>
+                  ))}
+                  {!(d.trend || []).length && <tr><td colSpan="3" className="mute">No trend data in this period.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       )}
     </>
   );
