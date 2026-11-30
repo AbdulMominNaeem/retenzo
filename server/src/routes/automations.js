@@ -1,0 +1,67 @@
+const router = require('express').Router();
+const Automation = require('../models/Automation');
+const MessageLog = require('../models/MessageLog');
+const { requireRole } = require('../middleware/auth');
+
+const pick = (b = {}) => ({ name: b.name, trigger: b.trigger, channel: b.channel, delayMinutes: b.delayMinutes, capHours: b.capHours, template: b.template, active: b.active });
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+const PRESETS = {
+  welcome: { name: 'Welcome email', trigger: { type: 'first_visit' }, channel: 'email', delayMinutes: 0, capHours: 168, template: { subject: 'Welcome to {{restaurant}}', body: 'Hi {{name}}, thanks for visiting {{restaurant}}!' } },
+  inactive: { name: 'We miss you', trigger: { type: 'inactive', days: 30 }, channel: 'email', delayMinutes: 60, capHours: 168, template: { subject: 'We miss you', body: 'Hi {{name}}, come back and visit {{restaurant}} soon.' } },
+  birthday: { name: 'Birthday message', trigger: { type: 'birthday' }, channel: 'email', delayMinutes: 0, capHours: 168, template: { subject: 'Happy birthday!', body: 'Happy birthday {{name}}! Enjoy something special at {{restaurant}}.' } },
+  vip: { name: 'VIP reward', trigger: { type: 'spend_threshold', amount: 500 }, channel: 'email', delayMinutes: 0, capHours: 168, template: { subject: 'You are a VIP', body: 'Hi {{name}}, thank you for spending with {{restaurant}}. You have unlocked a special reward.' } },
+};
+
+router.get('/presets', async (_req, res) => res.json(Object.entries(PRESETS).map(([id, preset]) => ({ id, ...preset }))));
+router.get('/templates', async (_req, res) => res.json(Object.entries(PRESETS).map(([id, preset]) => ({ id, ...preset }))));
+
+router.post('/quick-create', requireRole('owner'), async (req, res) => {
+  try {
+    const { preset, name, trigger, channel, delayMinutes, capHours, template, active } = req.body || {};
+    const base = PRESETS[preset];
+    if (!base) return res.status(400).json({ error: 'Unknown automation preset' });
+    const body = clean({
+      name: name || base.name,
+      trigger: trigger || base.trigger,
+      channel: channel || base.channel,
+      delayMinutes: delayMinutes ?? base.delayMinutes,
+      capHours: capHours ?? base.capHours,
+      template: template || base.template,
+      active: active ?? true,
+    });
+    res.status(201).json(await Automation.create(body));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+router.get('/', async (_req, res) => res.json(await Automation.find().sort({ createdAt: -1 })));
+
+router.get('/logs', async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 100, 500);
+  res.json(await MessageLog.find(req.query.status ? { status: req.query.status } : {}).sort({ createdAt: -1 }).limit(limit).populate('customerId', 'name email phone'));
+});
+
+router.patch('/:id/active', requireRole('owner'), async (req, res) => {
+  if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'active must be a boolean' });
+  const a = await Automation.findOneAndUpdate({ _id: req.params.id }, { active: req.body.active }, { new: true, runValidators: true });
+  a ? res.json(a) : res.status(404).json({ error: 'Not found' });
+});
+
+router.post('/', requireRole('owner'), async (req, res) => {
+  try { res.status(201).json(await Automation.create(clean(pick(req.body)))); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+router.patch('/:id', requireRole('owner'), async (req, res) => {
+  try {
+    const a = await Automation.findOneAndUpdate({ _id: req.params.id }, clean(pick(req.body)), { new: true, runValidators: true });
+    a ? res.json(a) : res.status(404).json({ error: 'Not found' });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+router.delete('/:id', requireRole('owner'), async (req, res) => {
+  const r = await Automation.deleteOne({ _id: req.params.id }).catch(() => ({ deletedCount: 0 }));
+  res.status(r.deletedCount ? 204 : 404).end();
+});
+
+module.exports = router;

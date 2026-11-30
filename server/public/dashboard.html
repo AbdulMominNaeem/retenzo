@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Retenzo Dashboard</title>
+  <style>
+    :root { color-scheme: dark; --bg:#09111f; --panel:#111c2e; --line:#23334d; --text:#eef5ff; --muted:#93a4bc; --accent:#5dd6a9; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:linear-gradient(135deg,#07101d,#101827); color:var(--text); font-family:Inter,Segoe UI,sans-serif; }
+    .top { display:flex; justify-content:space-between; align-items:center; padding:20px 28px; border-bottom:1px solid var(--line); }
+    .brand { font-size:20px; font-weight:800; }.brand span { color:var(--accent); }
+    button,input,select { font:inherit; }
+    button { border:0; border-radius:10px; background:var(--accent); color:#07110d; padding:10px 14px; font-weight:750; cursor:pointer; }
+    button.secondary { background:#1d2b43; color:var(--text); }
+    .shell { max-width:1200px; margin:auto; padding:28px; }
+    .login { max-width:390px; margin:12vh auto; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:26px; box-shadow:0 20px 60px #0007; }
+    .login h1 { margin-top:0; }.field { display:grid; gap:8px; margin:14px 0; }
+    input,select { width:100%; border:1px solid var(--line); background:#0b1525; color:var(--text); border-radius:9px; padding:11px 12px; }
+    .toolbar { display:flex; gap:10px; align-items:center; margin-bottom:18px; }.toolbar select { width:180px; }
+    .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }.metric { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+    .metric small { color:var(--muted); display:block; margin-bottom:8px; }.metric strong { font-size:28px; }
+    .panel { margin-top:16px; background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+    table { width:100%; border-collapse:collapse; }th,td { text-align:left; padding:13px 16px; border-bottom:1px solid var(--line); }th { color:var(--muted); font-size:12px; text-transform:uppercase; }tr:last-child td { border-bottom:0; }
+    .muted { color:var(--muted); }.error { color:#ff9d9d; min-height:20px; }.hidden { display:none; }
+    @media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));}.toolbar{flex-wrap:wrap;}th:nth-child(n+5),td:nth-child(n+5){display:none;}}
+  </style>
+</head>
+<body>
+  <div id="login" class="login">
+    <h1><span style="color:var(--accent)">Retenzo</span></h1><p class="muted">Sign in to view dashboard reports.</p>
+    <form id="loginForm"><div class="field"><label>Email</label><input id="email" type="email" required></div><div class="field"><label>Password</label><input id="password" type="password" required></div><button type="submit">Sign in</button><p id="loginError" class="error"></p></form>
+  </div>
+  <div id="app" class="hidden"><header class="top"><div class="brand">retenz<span>o</span></div><button id="logout" class="secondary">Sign out</button></header><main class="shell">
+    <div class="toolbar"><h2 id="title" style="margin-right:auto">Dashboard</h2><select id="period"><option value="today">Today</option><option value="7d">Last 7 days</option><option value="30d" selected>Last 30 days</option><option value="90d">Last 90 days</option><option value="365d">Last year</option></select></div>
+    <div class="grid"><div class="metric"><small>Revenue</small><strong id="revenue">—</strong></div><div class="metric"><small>Orders</small><strong id="orders">—</strong></div><div class="metric"><small>Customers</small><strong id="customers">—</strong></div><div class="metric"><small>Average order</small><strong id="average">—</strong></div></div>
+    <div id="restaurantsPanel" class="panel hidden"><table><thead><tr><th>Restaurant</th><th>Status</th><th>Users</th><th>Customers</th><th>Orders</th><th>Revenue</th></tr></thead><tbody id="restaurants"></tbody></table></div>
+    <div id="topPanel" class="panel hidden"><table><thead><tr><th>Top item</th><th>Quantity</th><th>Revenue</th></tr></thead><tbody id="topItems"></tbody></table></div>
+    <p id="error" class="error"></p>
+  </main></div>
+<script>
+const tokenKey='retenzo_token'; const money=n=>new Intl.NumberFormat(undefined,{style:'currency',currency:'USD'}).format(Number(n||0));
+const token=()=>localStorage.getItem(tokenKey); const headers=()=>({'Authorization':`Bearer ${token()}`,'Content-Type':'application/json'});
+async function api(path,options={}){const r=await fetch(path,{...options,headers:{...headers(),...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||`Request failed (${r.status})`);return data;}
+function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');}
+async function load(){try{document.getElementById('error').textContent='';const d=await api('/api/dashboard?period='+encodeURIComponent(document.getElementById('period').value));document.getElementById('title').textContent=d.restaurant?.name||'All restaurants';document.getElementById('revenue').textContent=money(d.revenue);document.getElementById('orders').textContent=d.orders||0;document.getElementById('customers').textContent=d.customers||0;document.getElementById('average').textContent=money(d.averageOrderValue);const rp=document.getElementById('restaurantsPanel');if(d.admin&&Array.isArray(d.restaurantRows)){rp.classList.remove('hidden');document.getElementById('restaurants').innerHTML=d.restaurantRows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.status)}</td><td>${r.users||0}</td><td>${r.customers||0}</td><td>${r.orders||0}</td><td>${money(r.revenue)}</td></tr>`).join('');}else rp.classList.add('hidden');const tp=document.getElementById('topPanel');if(Array.isArray(d.topItems)&&d.topItems.length){tp.classList.remove('hidden');document.getElementById('topItems').innerHTML=d.topItems.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.quantity||0}</td><td>${money(i.revenue)}</td></tr>`).join('');}else tp.classList.add('hidden');}catch(e){document.getElementById('error').textContent=e.message;if(e.message.includes('Unauthorized'))logout();}}
+function esc(v){const d=document.createElement('div');d.textContent=v==null?'':String(v);return d.innerHTML;}function logout(){localStorage.removeItem(tokenKey);document.getElementById('app').classList.add('hidden');document.getElementById('login').classList.remove('hidden');}
+document.getElementById('loginForm').addEventListener('submit',async e=>{e.preventDefault();document.getElementById('loginError').textContent='';try{const d=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('email').value,password:document.getElementById('password').value})}).then(async r=>{const x=await r.json();if(!r.ok)throw new Error(x.error||'Login failed');return x;});localStorage.setItem(tokenKey,d.token);showApp();await load();}catch(e){document.getElementById('loginError').textContent=e.message;}});
+document.getElementById('logout').addEventListener('click',logout);document.getElementById('period').addEventListener('change',load);if(token()){showApp();load();}
+</script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+const jwt = require('jsonwebtoken');
+const Automation = require('../models/Automation');
+const MessageLog = require('../models/MessageLog');
+const Customer = require('../models/Customer');
+const Restaurant = require('../models/Restaurant');
+const channels = require('../channels');
+const { runWithTenant, runAsSystem } = require('../plugins/tenantScope');
+
+// dedupeKey makes scheduling idempotent: the same trigger can never queue the same message twice.
+async function schedule(auto, cust, key) {
+  try {
+    await MessageLog.create({
+      customerId: cust._id, automationId: auto._id, channel: auto.channel, status: 'pending',
+      runAt: new Date(Date.now() + auto.delayMinutes * 60000),
+      dedupeKey: `${auto._id}:${cust._id}:${key}`,
+    });
+  } catch (e) { if (e.code !== 11000) throw e; }
+}
+
+const eligible = (auto, c) => c.consent?.[auto.channel] && !c.unsubscribedAt;
+
+// Event-driven triggers (tenant context required)
+async function onOrderCreated(cust, isFirst) {
+  const autos = await Automation.find({ active: true, 'trigger.type': { $in: ['first_visit', 'spend_threshold'] } });
+  for (const a of autos) {
+    if (!eligible(a, cust)) continue;
+    if (a.trigger.type === 'first_visit' && isFirst) await schedule(a, cust, 'first');
+    if (a.trigger.type === 'spend_threshold' && cust.stats.totalSpend >= (a.trigger.amount || 0)) await schedule(a, cust, 'spend');
+  }
+}
+
+// Time-based triggers (tenant context required)
+async function sweepTenant() {
+  const autos = await Automation.find({ active: true, 'trigger.type': { $in: ['inactive', 'birthday'] } });
+  const now = new Date();
+  for (const a of autos) {
+    const base = { [`consent.${a.channel}`]: true, unsubscribedAt: null };
+    if (a.trigger.type === 'inactive') {
+      const cutoff = new Date(now - (a.trigger.days || 30) * 86400000);
+      const custs = await Customer.find({ ...base, 'stats.lastVisitAt': { $lte: cutoff } }).limit(1000);
+      for (const c of custs) await schedule(a, c, `inactive:${c.stats.lastVisitAt.toISOString().slice(0, 10)}`);
+    } else {
+      const m = now.getUTCMonth() + 1, d = now.getUTCDate();
+      const custs = await Customer.find({
+        ...base, birthday: { $ne: null },
+        $expr: { $and: [{ $eq: [{ $month: '$birthday' }, m] }, { $eq: [{ $dayOfMonth: '$birthday' }, d] }] },
+      }).limit(1000);
+      for (const c of custs) await schedule(a, c, `bday:${now.getUTCFullYear()}`);
+    }
+  }
+}
+
+async function sweepAll() {
+  const restaurants = await Restaurant.find({ status: 'active' });
+  for (const r of restaurants) await runWithTenant(r._id, sweepTenant).catch((e) => console.error('sweep', r._id, e.message));
+}
+
+const render = (s, vars) => String(s || '').replace(/{{\s*(\w+)\s*}}/g, (_, k) => vars[k] ?? '');
+
+async function deliver(log) {
+  const [cust, auto, rest] = await Promise.all([
+    Customer.findById(log.customerId), Automation.findById(log.automationId), Restaurant.findById(log.restaurantId),
+  ]);
+  const finish = async (status, error) => {
+    log.status = status; log.error = error;
+    if (status === 'sent') log.sentAt = new Date();
+    await log.save();
+  };
+  if (!cust || !auto || !auto.active) return finish('skipped', 'not_found_or_inactive');
+  if (rest.status !== 'active') return finish('skipped', 'restaurant_suspended');
+  if (!rest.channels?.[log.channel]?.enabled) return finish('skipped', 'channel_disabled');
+  if (cust.unsubscribedAt) return finish('skipped', 'unsubscribed');
+  if (!cust.consent?.[log.channel]) return finish('skipped', 'no_consent');
+  const to = log.channel === 'email' ? cust.email : cust.phone;
+  if (!to) return finish('skipped', 'no_destination');
+  const since = new Date(Date.now() - auto.capHours * 3600000);
+  if (await MessageLog.exists({ customerId: cust._id, status: 'sent', sentAt: { $gte: since } })) return finish('skipped', 'frequency_cap');
+
+  const vars = { name: cust.name || 'there', restaurant: rest.name, visits: cust.stats.visits, spend: cust.stats.totalSpend.toFixed(2) };
+  const token = jwt.sign({ cid: String(cust._id), rid: String(rest._id), p: 'unsub' }, process.env.JWT_SECRET);
+  try {
+    await channels.send(log.channel, {
+      to, fromName: rest.name,
+      subject: render(auto.template.subject, vars), text: render(auto.template.body, vars),
+      unsubscribeUrl: `${process.env.BASE_URL || 'http://localhost:4000'}/u/${token}`,
+    });
+    await finish('sent');
+  } catch (e) { await finish('failed', String(e.message).slice(0, 300)); }
+}
+
+// Mongo-backed queue: atomically claims due messages so multiple workers never double-send.
+async function processDue() {
+  const now = new Date();
+  await runAsSystem(() => MessageLog.updateMany(
+    { status: 'sending', updatedAt: { $lt: new Date(now - 10 * 60000) } }, { status: 'pending' })); // crash recovery
+  for (let i = 0; i < 100; i++) {
+    const log = await runAsSystem(() => MessageLog.findOneAndUpdate(
+      { status: 'pending', runAt: { $lte: now } }, { status: 'sending' }, { sort: { runAt: 1 }, new: true }));
+    if (!log) break;
+    await runWithTenant(log.restaurantId, () => deliver(log)).catch((e) => console.error('deliver', e.message));
+  }
+}
+
+function startWorker() {
+  setInterval(() => processDue().catch((e) => console.error(e)), 30 * 1000);
+  setInterval(() => sweepAll().catch((e) => console.error(e)), 6 * 3600 * 1000);
+  sweepAll().catch((e) => console.error(e));
+}
+
+module.exports = { onOrderCreated, sweepTenant, sweepAll, processDue, startWorker };
