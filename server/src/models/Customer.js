@@ -15,6 +15,11 @@ const customerSchema = new mongoose.Schema({
     totalSpend: { type: Number, default: 0 },
     firstVisitAt: Date,
     lastVisitAt: Date,
+    loyalty: {
+      points: { type: Number, default: 0, min: 0 },
+      lifetimeEarned: { type: Number, default: 0, min: 0 },
+      lifetimeRedeemed: { type: Number, default: 0, min: 0 },
+    },
   },
 }, { timestamps: true });
 

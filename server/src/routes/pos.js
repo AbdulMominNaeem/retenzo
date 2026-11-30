@@ -39,7 +39,7 @@ router.get('/orders', async (req, res) => {
 
 // Prices come from the server-side menu, never from the client.
 router.post('/orders', async (req, res) => {
-  const { items, customer, paymentMethod, discount } = req.body || {};
+  const { items, customer, paymentMethod, discount, redeemPoints = 0 } = req.body || {};
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'items required' });
 
   const selectors = items.map((i) => i.menuItemId || i.barcode || i.sku).filter(Boolean);
@@ -84,6 +84,18 @@ router.post('/orders', async (req, res) => {
     discountAmount = discount.type === 'percent' ? subtotal * value / 100 : value;
   }
   discountAmount = Math.max(0, Math.min(subtotal, discountAmount));
+
+  let loyaltyRedeemed = 0;
+  if (Number(redeemPoints) > 0) {
+    const loyaltyCustomer = customer?.email
+      ? await Customer.findOne({ email: String(customer.email).trim().toLowerCase() })
+      : customer?.phone ? await Customer.findOne({ phone: String(customer.phone).trim() }) : null;
+    if (!loyaltyCustomer) return res.status(400).json({ error: 'A registered customer is required to redeem loyalty points' });
+    const requested = Math.floor(Number(redeemPoints));
+    loyaltyRedeemed = Math.max(0, Math.min(requested, loyaltyCustomer.loyalty?.points || 0, subtotal - discountAmount));
+  }
+  discountAmount = Math.min(subtotal, discountAmount + loyaltyRedeemed);
+
   const taxableSubtotal = subtotal - discountAmount;
   const tax = lines.reduce((sum, line) => {
     const lineSubtotal = line.price * line.qty;
@@ -95,7 +107,7 @@ router.post('/orders', async (req, res) => {
   const code = Date.now().toString(36).slice(-5).toUpperCase();
   const { order } = await ingestOrder({
     items: lines, customer, subtotal, discount: discountAmount, tax,
-  }, 'builtin_pos', { status: 'open', paymentMethod: paymentMethod || 'cash', code, total });
+  }, 'builtin_pos', { status: 'open', paymentMethod: paymentMethod || 'cash', code, total, loyaltyEarned: 5, loyaltyRedeemed });
 
   for (const line of lines) {
     const m = await MenuItem.findById(line.menuItemId);
@@ -118,7 +130,13 @@ router.patch('/orders/:id/status', async (req, res) => {
       const m = await MenuItem.findById(line.menuItemId);
       if (m?.trackStock) await MenuItem.updateOne({ _id: m._id }, { $inc: { stock: line.qty || 1 } });
     }
-    if (o.customerId) await Customer.updateOne({ _id: o.customerId }, { $inc: { 'stats.visits': -1, 'stats.totalSpend': -o.total } });
+    if (o.customerId) await Customer.updateOne({ _id: o.customerId }, { $inc: {
+        'stats.visits': -1,
+        'stats.totalSpend': -o.total,
+        'loyalty.points': -(o.loyaltyEarned || 5) + (o.loyaltyRedeemed || 0),
+        'loyalty.lifetimeEarned': -(o.loyaltyEarned || 5),
+        'loyalty.lifetimeRedeemed': -(o.loyaltyRedeemed || 0),
+      } });
   }
   res.json(o);
 });

@@ -14,6 +14,8 @@ const orderSchema = new mongoose.Schema({
   status: { type: String, enum: ['open', 'preparing', 'ready', 'completed', 'cancelled'], default: 'completed' },
   paymentMethod: String,
   placedAt: { type: Date, default: Date.now },
+  loyaltyEarned: { type: Number, default: 5, min: 0 },
+  loyaltyRedeemed: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });
 
 orderSchema.plugin(tenantScope);

@@ -9,6 +9,7 @@ const Order = require('./models/Order');
 const Automation = require('./models/Automation');
 const MessageLog = require('./models/MessageLog');
 const AuditLog = require('./models/AuditLog');
+const Deal = require('./models/Deal');
 const { runWithTenant, runAsSystem } = require('./plugins/tenantScope');
 
 const DEMO_RESTAURANTS = [
@@ -130,6 +131,7 @@ const menus = {
             tags: i < 6 ? ['vip', 'loyal'] : i < 18 ? ['repeat'] : ['new'],
             source: seed.mode === 'automation_only' ? 'manual' : (seed.mode === 'external_pos' ? 'external_pos' : 'builtin_pos'),
             stats: { visits, totalSpend, firstVisitAt: firstVisit, lastVisitAt: lastVisit },
+            loyalty: { points: i === 0 ? 45 : i < 6 ? 20 + i * 5 : 5 + i * 2, lifetimeEarned: visits * 5, lifetimeRedeemed: i < 6 ? i * 10 : 0 },
           };
         }));
 
@@ -174,6 +176,15 @@ const menus = {
           dedupeKey: `demo:${seed.slug}:${customer._id}:${i}`,
           error: i === 6 ? 'Demo delivery failure' : undefined,
         })));
+
+        if (seed.name === 'Ash & Oak') {
+          await Deal.deleteMany({});
+          await Deal.insertMany([
+            { name: 'Ash Date Night', description: 'Two signature mains and a shared dessert.', dealType: 'party', value: 15, minPartySize: 2, maxPartySize: 2, minSpend: 0, active: true },
+            { name: 'Four Guest Feast', description: 'Four mains, two sides and a shared starter.', dealType: 'party', value: 25, minPartySize: 4, maxPartySize: 6, minSpend: 80, active: true },
+            { name: 'Sunday Loyalty Table', description: 'A 20 percent reward for loyal Sunday diners.', dealType: 'percentage', value: 20, minPartySize: 2, maxPartySize: 8, minSpend: 50, active: true },
+          ]);
+        }
 
         console.log(`Auditing seeded data for ${seed.name}:`);
         console.log(` - Restaurants: ${await Restaurant.countDocuments({})}`);

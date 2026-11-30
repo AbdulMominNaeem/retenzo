@@ -100,18 +100,18 @@ export default function Customers() {
         )}
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Visits</th><th>Spend</th><th>Last visit</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Visits</th><th>Spend</th><th>Loyalty points</th><th>Last visit</th><th>Status</th><th /></tr></thead>
             <tbody>
               {data.items.map((c) => (
                 <tr key={c._id}>
                   <td>{c.name || '—'}</td><td>{c.email || '—'}</td><td>{c.phone || '—'}</td>
-                  <td>{c.stats?.visits}</td><td>{c.stats?.totalSpend?.toFixed(2)}</td>
+                  <td>{c.stats?.visits}</td><td>{c.stats?.totalSpend?.toFixed(2)}</td><td><strong>{c.loyalty?.points || 0}</strong></td>
                   <td>{c.stats?.lastVisitAt ? new Date(c.stats.lastVisitAt).toLocaleDateString() : '—'}</td>
                   <td>{c.unsubscribedAt ? <span className="tag">unsubscribed</span> : <button type="button" className="ghost" onClick={() => toggleEmailConsent(c)}>{c.consent?.email ? 'Email consent: yes' : 'Email consent: no'}</button>}</td>
                   <td><button className="ghost" onClick={() => exportData(c._id)}>Export</button> <button className="ghost" onClick={() => remove(c._id)}>Delete</button></td>
                 </tr>
               ))}
-              {!data.items.length && <tr><td colSpan="8" className="mute">No customers yet.</td></tr>}
+              {!data.items.length && <tr><td colSpan="9" className="mute">No customers yet.</td></tr>}
             </tbody>
           </table>
         </div>

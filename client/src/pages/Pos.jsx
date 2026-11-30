@@ -17,6 +17,7 @@ export default function Pos() {
   const [showMenu, setShowMenu] = useState(false);
   const [item, setItem] = useState({ name: '', price: '', category: '', barcode: '', sku: '', trackStock: false, stock: '', available: true });
   const [msg, setMsg] = useState('');
+  const [redeemPoints, setRedeemPoints] = useState(0);
   const scannerRef = useRef(null);
 
   const loadOrders = useCallback(() => api('/pos/orders').then(setOrders).catch((e) => setMsg(e.message)), []);
@@ -64,10 +65,11 @@ export default function Pos() {
         items: lines.map((m) => ({ menuItemId: m._id, qty: cart[m._id] })),
         paymentMethod: pay,
         discount: discountAmount,
+        redeemPoints: Number(redeemPoints) || 0,
         customer: hasCust ? { name: cust.name, email: cust.email, phone: cust.phone, consent: { email: cust.consentEmail } } : undefined,
       } });
       setMsg(`Order ${o.code} placed — ${o.total.toFixed(2)} paid by ${pay}`);
-      setCart({}); setCust({ name: '', email: '', phone: '', consentEmail: false }); setFound([]); setDiscount(''); loadOrders();
+      setCart({}); setCust({ name: '', email: '', phone: '', consentEmail: false }); setFound([]); setDiscount(''); setRedeemPoints(0); loadOrders();
     } catch (e) { setMsg(e.message); }
   }
 
@@ -188,6 +190,8 @@ export default function Pos() {
             <input placeholder="Customer email" value={cust.email} onChange={(e) => setCust({ ...cust, email: e.target.value })} />
             <input placeholder="Customer phone" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} />
             <input placeholder="Name for new customer" value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} />
+            <div className="row"><button type="button" className="ghost" onClick={lookupCustomer}>Find customer</button>{found.map((c) => <span key={c._id} className="tag">{c.name || c.email} · {c.loyalty?.points || 0} points</span>)}</div>
+            <label>Redeem loyalty points<input type="number" min="0" step="1" placeholder="0 points = 0 value" value={redeemPoints} onChange={(e) => setRedeemPoints(e.target.value)} /></label>
             <div className="row"><button type="button" className="ghost" onClick={lookupCustomer}>Find customer</button>{found.map((c) => <span key={c._id} className="tag">{c.name || c.email} · {c.stats?.visits || 0} visits</span>)}</div>
             <label><input type="checkbox" checked={cust.consentEmail} onChange={(e) => setCust({ ...cust, consentEmail: e.target.checked })} /> Customer agrees to receive emails</label>
           </div>

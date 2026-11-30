@@ -46,6 +46,8 @@ app.use('/api/dashboard', requireAuth, require('./routes/dashboard'));
 app.use('/api/integrations', ...tenant, require('./routes/integrations'));
 app.use('/api/staff', ...tenant, require('./routes/staff'));
 app.use('/api/devices', ...tenant, require('./routes/devices'));
+app.use('/api/deals', ...tenant, require('./routes/deals'));
+app.use('/api/orders', ...tenant, require('./routes/orders'));
 
 // Serve the built-in dashboard at root and /dashboard
 app.use(express.static(path.join(__dirname, 'public')));

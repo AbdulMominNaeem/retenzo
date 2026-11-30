@@ -59,7 +59,7 @@ async function ingestOrder(payload, source, extra = {}) {
       subtotal: payload.subtotal,
       discount: payload.discount,
       tax: payload.tax,
-      total, placedAt: when, ...extra,
+      total, placedAt: when, loyaltyEarned: extra.loyaltyEarned ?? 5, loyaltyRedeemed: extra.loyaltyRedeemed || 0, ...extra,
     });
   } catch (e) {
     if (e.code === 11000 && externalId) return { order: await Order.findOne({ source, externalId: String(externalId) }), duplicate: true };
@@ -69,7 +69,13 @@ async function ingestOrder(payload, source, extra = {}) {
   if (cust) {
     const first = cust.stats.visits === 0;
     await Customer.updateOne({ _id: cust._id }, {
-      $inc: { 'stats.visits': 1, 'stats.totalSpend': total },
+      $inc: {
+        'stats.visits': 1,
+        'stats.totalSpend': total,
+        'loyalty.points': (extra.loyaltyEarned ?? 5) - (extra.loyaltyRedeemed || 0),
+        'loyalty.lifetimeEarned': extra.loyaltyEarned ?? 5,
+        'loyalty.lifetimeRedeemed': extra.loyaltyRedeemed || 0,
+      },
       $min: { 'stats.firstVisitAt': when },
       $max: { 'stats.lastVisitAt': when },
     });
