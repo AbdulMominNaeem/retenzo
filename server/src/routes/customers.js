@@ -4,6 +4,9 @@ const Order = require('../models/Order');
 const MessageLog = require('../models/MessageLog');
 const DeviceToken = require('../models/DeviceToken');
 const { findOrCreateCustomer } = require('../services/ingest');
+const jwt = require('jsonwebtoken');
+const channels = require('../channels');
+const { requireRole } = require('../middleware/auth');
 
 // No restaurantId anywhere below: the tenantScope plugin injects it on every query.
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -89,7 +92,29 @@ router.post('/', async (req, res) => {
   const { name, email, phone, birthday, consent, tags } = req.body || {};
   if (!email && !phone) return res.status(400).json({ error: 'email or phone required' });
   try {
-    const c = await Customer.create({ name, email, phone, birthday, consent, tags });
+    const normalizedEmail = email ? String(email).trim().toLowerCase() : undefined;
+    const normalizedPhone = phone ? String(phone).trim() : undefined;
+    const filters = [];
+    if (normalizedEmail) filters.push({ email: normalizedEmail });
+    if (normalizedPhone) filters.push({ phone: normalizedPhone });
+
+    const existing = await Customer.findOne({ $or: filters });
+    if (existing) {
+      const set = {};
+      if (name) set.name = name;
+      if (normalizedEmail) set.email = normalizedEmail;
+      if (normalizedPhone) set.phone = normalizedPhone;
+      if (birthday) set.birthday = birthday;
+      if (tags) set.tags = tags;
+      if (consent) {
+        const existingConsent = existing.consent?.toObject ? existing.consent.toObject() : (existing.consent || {});
+        set.consent = { ...existingConsent, ...consent };
+      }
+      const updated = await Customer.findByIdAndUpdate(existing._id, { $set: set }, { new: true, runValidators: true });
+      return res.status(200).json(updated);
+    }
+
+    const c = await Customer.create({ name, email: normalizedEmail, phone: normalizedPhone, birthday, consent, tags, source: 'manual' });
     res.status(201).json(c);
   } catch (e) {
     if (e.code === 11000) return res.status(409).json({ error: 'Customer already exists' });
@@ -114,6 +139,61 @@ router.delete('/:id', async (req, res) => {
     DeviceToken.deleteMany({ customerId: req.params.id }),
   ]);
   res.status(204).end();
+});
+
+router.post('/send-followup', requireRole('owner'), async (req, res) => {
+  const subject = String(req.body?.subject || 'A special follow-up').trim();
+  const text = String(req.body?.text || '').trim();
+  if (!text) return res.status(400).json({ error: 'Follow-up message is required' });
+
+  const customers = await Customer.find({
+    email: { $type: 'string', $ne: '' },
+    'consent.email': true,
+    unsubscribedAt: null,
+  }).limit(1000);
+
+  let sent = 0, failed = 0, skipped = 0;
+  const today = new Date().toISOString().slice(0, 10);
+  for (const customer of customers) {
+    const key = `manual-followup:${today}:${customer._id}`;
+    try {
+      const existing = await MessageLog.findOne({ dedupeKey: key });
+      if (existing) { skipped++; continue; }
+
+      const token = jwt.sign(
+        { cid: String(customer._id), rid: String(req.restaurant._id), p: 'unsub' },
+        process.env.JWT_SECRET,
+      );
+      await channels.send('email', {
+        to: customer.email,
+        fromName: req.restaurant.name,
+        subject,
+        text,
+        unsubscribeUrl: `${process.env.BASE_URL || 'http://localhost:4000'}/u/${token}`,
+      });
+      await MessageLog.create({
+        customerId: customer._id,
+        channel: 'email',
+        status: 'sent',
+        runAt: new Date(),
+        sentAt: new Date(),
+        dedupeKey: key,
+      });
+      sent++;
+    } catch (e) {
+      failed++;
+      await MessageLog.create({
+        customerId: customer._id,
+        channel: 'email',
+        status: 'failed',
+        runAt: new Date(),
+        dedupeKey: `${key}:failed:${Date.now()}:${customer._id}`,
+        error: String(e.message).slice(0, 300),
+      }).catch(() => {});
+    }
+  }
+
+  res.json({ eligible: customers.length, sent, failed, skipped });
 });
 
 module.exports = router;

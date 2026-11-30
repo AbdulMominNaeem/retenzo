@@ -7,6 +7,8 @@ export default function Customers() {
   const [segment, setSegment] = useState('');
   const [msg, setMsg] = useState('');
   const [f, setF] = useState({ name: '', email: '', phone: '', consentEmail: false });
+  const [followup, setFollowup] = useState({ subject: '', text: '' });
+  const [showFollowup, setShowFollowup] = useState(false);
 
   const load = useCallback(() => {
     const p = new URLSearchParams({ ...(q && { q }), ...(segment && { segment }) });
@@ -37,6 +39,25 @@ export default function Customers() {
     a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
     a.download = `customer-${id}.json`; a.click();
   }
+  async function toggleEmailConsent(customer) {
+    setMsg('');
+    try {
+      await api(`/customers/${customer._id}`, {
+        method: 'PATCH',
+        body: { consent: { email: !customer.consent?.email } },
+      });
+      load();
+    } catch (e) { setMsg(e.message); }
+  }
+
+  async function sendFollowup(e) {
+    e.preventDefault(); setMsg('');
+    try {
+      const result = await api('/customers/send-followup', { method: 'POST', body: followup });
+      setMsg(`Follow-up complete: ${result.sent} sent, ${result.failed} failed, ${result.skipped} skipped, ${result.eligible} eligible`);
+      setShowFollowup(false);
+    } catch (e) { setMsg(e.message); }
+  }
 
   return (
     <>
@@ -63,6 +84,20 @@ export default function Customers() {
             <option value="lapsed">Lapsed (30+ days)</option><option value="vip">VIP (500+ spend)</option>
           </select>
         </div>
+        <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 10 }}>
+          <button type="button" onClick={() => setShowFollowup((value) => !value)}>{showFollowup ? 'Close follow-up' : 'Send email follow-up'}</button>
+        </div>
+
+        {showFollowup && (
+          <form className="card" onSubmit={sendFollowup}>
+            <div className="section-heading"><div><p className="eyebrow">Consent-based email</p><h3>Message all eligible customers</h3></div></div>
+            <div className="customer-fields">
+              <input placeholder="Email subject" value={followup.subject} onChange={(e) => setFollowup({ ...followup, subject: e.target.value })} required />
+              <textarea placeholder="Write your follow-up message" value={followup.text} onChange={(e) => setFollowup({ ...followup, text: e.target.value })} required />
+              <button>Send to consenting customers</button>
+            </div>
+          </form>
+        )}
         <div className="table-wrap">
           <table>
             <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Visits</th><th>Spend</th><th>Last visit</th><th>Status</th><th /></tr></thead>
@@ -72,7 +107,7 @@ export default function Customers() {
                   <td>{c.name || '—'}</td><td>{c.email || '—'}</td><td>{c.phone || '—'}</td>
                   <td>{c.stats?.visits}</td><td>{c.stats?.totalSpend?.toFixed(2)}</td>
                   <td>{c.stats?.lastVisitAt ? new Date(c.stats.lastVisitAt).toLocaleDateString() : '—'}</td>
-                  <td>{c.unsubscribedAt ? <span className="tag">unsubscribed</span> : c.consent?.email ? <span className="tag">email ok</span> : <span className="tag">no consent</span>}</td>
+                  <td>{c.unsubscribedAt ? <span className="tag">unsubscribed</span> : <button type="button" className="ghost" onClick={() => toggleEmailConsent(c)}>{c.consent?.email ? 'Email consent: yes' : 'Email consent: no'}</button>}</td>
                   <td><button className="ghost" onClick={() => exportData(c._id)}>Export</button> <button className="ghost" onClick={() => remove(c._id)}>Delete</button></td>
                 </tr>
               ))}
