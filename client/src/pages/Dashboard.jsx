@@ -1,6 +1,27 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 
+function RevenueChart({ trend, money }) {
+  const max = Math.max(...trend.map((row) => Number(row.revenue) || 0), 1);
+  const points = trend.map((row, index) => {
+    const x = trend.length === 1 ? 340 : (index / (trend.length - 1)) * 680;
+    const y = 170 - ((Number(row.revenue) || 0) / max) * 130;
+    return `${x},${y}`;
+  }).join(' ');
+  if (!trend.length) return <div className="chart-empty">No trend data in this period.</div>;
+  return (
+    <div className="dashboard-chart">
+      <svg viewBox="0 0 680 180" role="img" aria-label="Daily revenue chart">
+        <defs><linearGradient id="dashboardFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#c79a68" stopOpacity=".38"/><stop offset="1" stopColor="#c79a68" stopOpacity="0"/></linearGradient></defs>
+        {[40,85,130,175].map((y) => <line key={y} x1="0" y1={y} x2="680" y2={y} stroke="#e9dfd1" strokeWidth="1" />)}
+        <polygon points={`0,180 ${points} 680,180`} fill="url(#dashboardFill)" />
+        <polyline points={points} fill="none" stroke="#a66f3d" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        {trend.map((row, index) => <circle key={row._id} cx={trend.length === 1 ? 340 : (index / (trend.length - 1)) * 680} cy={170 - ((Number(row.revenue) || 0) / max) * 130} r="4" fill="#fff" stroke="#a66f3d" strokeWidth="3"><title>{row._id}: {money(row.revenue)}</title></circle>)}
+      </svg>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -77,27 +98,7 @@ export default function Dashboard() {
                 <h3>Daily revenue</h3>
               </div>
             </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Orders</th>
-                    <th>Revenue</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(d.trend || []).map((row) => (
-                    <tr key={row._id}>
-                      <td>{row._id}</td>
-                      <td>{row.orders}</td>
-                      <td>{money(row.revenue)}</td>
-                    </tr>
-                  ))}
-                  {!(d.trend || []).length && <tr><td colSpan="3" className="mute">No trend data in this period.</td></tr>}
-                </tbody>
-              </table>
-            </div>
+            <RevenueChart trend={d.trend || []} money={money} />
           </section>
         </>
       )}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { api, hasToken, setToken } from './api';
+import ThemeToggle from './components/ThemeToggle.jsx';
+import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Customers from './pages/Customers.jsx';
@@ -14,13 +16,27 @@ import Orders from './pages/Orders.jsx';
 export default function App() {
   const [me, setMe] = useState(null);
   const [loading, setLoading] = useState(hasToken());
+  const [theme, setTheme] = useState(() => localStorage.getItem('retenzo_theme') || 'dark');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('retenzo_theme', theme);
+  }, [theme]);
 
   const load = () => api('/auth/me').then(setMe).catch(() => { setToken(''); setMe(null); }).finally(() => setLoading(false));
   useEffect(() => { if (hasToken()) load(); }, []);
-  const logout = () => { setToken(''); setMe(null); };
+  const logout = () => { setToken(''); setMe(null); window.location.href = '/'; };
+  const toggleTheme = () => setTheme((current) => current === 'dark' ? 'light' : 'dark');
 
   if (loading) return <main className="loading-state"><div className="loader" /><span>Loading workspace…</span></main>;
-  if (!me) return <Login onAuth={() => { setLoading(true); load(); }} />;
+  if (!me) return (
+    <Routes>
+      <Route path="/login" element={<Login theme={theme} onToggleTheme={toggleTheme} initialRegister={false} onAuth={() => { setLoading(true); load(); }} />} />
+      <Route path="/register" element={<Login theme={theme} onToggleTheme={toggleTheme} initialRegister={true} onAuth={() => { setLoading(true); load(); }} />} />
+      <Route path="/" element={<Landing theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
 
   const { user, restaurant } = me;
   const admin = user.role === 'superadmin';
@@ -39,6 +55,10 @@ export default function App() {
             owner && link('/deals', 'Deals', '◆'),
             link('/orders', 'Orders', '▤'),
           ]}
+        </div>
+        <div className="nav-theme-row">
+          <span>{theme === 'dark' ? 'Dark theme' : 'Light theme'}</span>
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
         </div>
         <div className="nav-account">
           <div className="account-avatar">{(restaurant?.name || user.email).slice(0, 1).toUpperCase()}</div>

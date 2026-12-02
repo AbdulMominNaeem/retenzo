@@ -42,11 +42,11 @@ router.get('/', async (req, res) => {
       runAsSystem(() => Customer.countDocuments()),
       runAsSystem(() => Customer.countDocuments({ 'stats.visits': { $gte: 2 } })),
       runAsSystem(() => Customer.countDocuments({ 'stats.visits': { $gte: 1 } })),
-      runAsSystem(() => Order.aggregate([{ $match: match }, { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: '$total' } } }])),
+      runAsSystem(() => Order.aggregate([{ $match: match }, { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: '$total' }, tax: { $sum: '$tax' }, discount: { $sum: '$discount' } } }])),
       runAsSystem(() => MessageLog.aggregate([{ $match: { createdAt: { $gte: since, $lte: until } } }, { $group: { _id: '$status', count: { $sum: 1 } } }])),
       runAsSystem(() => Order.aggregate([
         { $match: match },
-        { $group: { _id: '$restaurantId', orders: { $sum: 1 }, revenue: { $sum: '$total' }, subtotal: { $sum: '$subtotal' }, tax: { $sum: '$tax' } } },
+        { $group: { _id: '$restaurantId', orders: { $sum: 1 }, revenue: { $sum: '$total' }, subtotal: { $sum: '$subtotal' }, tax: { $sum: '$tax' }, discount: { $sum: '$discount' } } },
       ])),
       runAsSystem(() => Customer.aggregate([
         { $group: { _id: '$restaurantId', customers: { $sum: 1 }, repeatCustomers: { $sum: { $cond: [{ $gte: ['$stats.visits', 2] }, 1, 0] } } } },
@@ -148,6 +148,8 @@ router.get('/', async (req, res) => {
       repeatRate: ever ? Math.round((repeat / ever) * 100) : 0,
       orders: total.orders,
       revenue: total.revenue,
+      orders30d: total.orders,
+      revenue30d: total.revenue,
       tax: total.tax,
       discount: total.discount,
       averageOrderValue: total.orders ? total.revenue / total.orders : 0,
