@@ -26,7 +26,6 @@ export default function App() {
   const load = () => api('/auth/me').then(setMe).catch(() => { setToken(''); setMe(null); }).finally(() => setLoading(false));
   useEffect(() => { if (hasToken()) load(); }, []);
   const logout = () => { setToken(''); setMe(null); window.location.href = '/'; };
-  const toggleTheme = () => setTheme((current) => current === 'dark' ? 'light' : 'dark');
 
   if (loading) return <main className="loading-state"><div className="loader" /><span>Loading workspace…</span></main>;
   if (!me) return (
