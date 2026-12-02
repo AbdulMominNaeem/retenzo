@@ -25,17 +25,22 @@ export default function App() {
 
   const load = () => api('/auth/me').then(setMe).catch(() => { setToken(''); setMe(null); }).finally(() => setLoading(false));
   useEffect(() => { if (hasToken()) load(); }, []);
+  const toggleTheme = () => setTheme((current) => current === 'dark' ? 'light' : 'dark');
   const logout = () => { setToken(''); setMe(null); window.location.href = '/'; };
 
-  if (loading) return <main className="loading-state"><div className="loader" /><span>Loading workspace…</span></main>;
-  if (!me) return (
+  const publicRoutes = (
     <Routes>
-      <Route path="/login" element={<Login theme={theme} onToggleTheme={toggleTheme} initialRegister={false} onAuth={() => { setLoading(true); load(); }} />} />
-      <Route path="/register" element={<Login theme={theme} onToggleTheme={toggleTheme} initialRegister={true} onAuth={() => { setLoading(true); load(); }} />} />
+      <Route path="/login" element={<Login theme={theme} onToggleTheme={toggleTheme} initialRegister={false} onAuth={() => { setLoading(true); load().then(() => { window.location.href = '/dashboard'; }); }} />} />
+      <Route path="/register" element={<Login theme={theme} onToggleTheme={toggleTheme} initialRegister={true} onAuth={() => { setLoading(true); load().then(() => { window.location.href = '/dashboard'; }); }} />} />
       <Route path="/" element={<Landing theme={theme} onToggleTheme={toggleTheme} />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
+
+  if (['/', '/login', '/register'].includes(window.location.pathname)) return publicRoutes;
+
+  if (loading) return <main className="loading-state"><div className="loader" /><span>Loading workspace…</span></main>;
+  if (!me) return <Navigate to="/login" replace />;
 
   const { user, restaurant } = me;
   const admin = user.role === 'superadmin';
@@ -47,12 +52,12 @@ export default function App() {
       <nav>
         <div className="brand"><span className="brand-mark">R</span><span>Retenzo</span></div>
         <div className="nav-links">
-          {admin ? [link('/', 'Dashboard', '⌂'), link('/admin', 'Restaurants', '▦')] : [
-            link('/', 'Dashboard', '⌂'), link('/customers', 'Customers', '♙'),
-            restaurant.mode === 'builtin_pos' && link('/pos', 'POS', '▣'),
-            link('/automations', 'Automations', '↗'),
-            owner && link('/deals', 'Deals', '◆'),
-            link('/orders', 'Orders', '▤'),
+          {admin ? [link('/dashboard', 'Dashboard', '⌂'), link('/dashboard/admin', 'Restaurants', '▦')] : [
+            link('/dashboard', 'Dashboard', '⌂'), link('/dashboard/customers', 'Customers', '♙'),
+            restaurant.mode === 'builtin_pos' && link('/dashboard/pos', 'POS', '▣'),
+            link('/dashboard/automations', 'Automations', '↗'),
+            owner && link('/dashboard/deals', 'Deals', '◆'),
+            link('/dashboard/orders', 'Orders', '▤'),
           ]}
         </div>
         <div className="nav-theme-row">
@@ -69,20 +74,20 @@ export default function App() {
         <Routes>
           {admin ? (
             <>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/admin" element={<Admin />} />
-              <Route path="*" element={<Navigate to="/" />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard/admin" element={<Admin />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </>
           ) : (
             <>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/customers" element={<Customers />} />
-              <Route path="/pos" element={restaurant.mode === 'builtin_pos' ? <Pos /> : <Navigate to="/" />} />
-              <Route path="/automations" element={<Automations restaurant={restaurant} owner={owner} />} />
-              <Route path="/integrations" element={owner ? <Integrations restaurant={restaurant} /> : <Navigate to="/" />} />
-              <Route path="/deals" element={owner ? <Deals owner={owner} /> : <Navigate to="/" />} />
-              <Route path="/orders" element={<Orders />} />
-              <Route path="*" element={<Navigate to="/" />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard/customers" element={<Customers />} />
+              <Route path="/dashboard/pos" element={restaurant.mode === 'builtin_pos' ? <Pos /> : <Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard/automations" element={<Automations restaurant={restaurant} owner={owner} />} />
+              <Route path="/dashboard/integrations" element={owner ? <Integrations restaurant={restaurant} /> : <Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard/deals" element={owner ? <Deals owner={owner} /> : <Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard/orders" element={<Orders />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </>
           )}
         </Routes>

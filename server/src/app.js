@@ -49,9 +49,15 @@ app.use('/api/devices', ...tenant, require('./routes/devices'));
 app.use('/api/deals', ...tenant, require('./routes/deals'));
 app.use('/api/orders', ...tenant, require('./routes/orders'));
 
-// Serve the built-in dashboard at root and /dashboard
-app.use(express.static(path.join(__dirname, 'public')));
-app.get(['/dashboard', '/'], (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'dashboard.html')));
+// Serve the React landing page and authenticated SPA build.
+const clientDist = path.join(__dirname, '..', '..', 'client', 'dist');
+app.use(express.static(clientDist));
+app.use((_req, res, next) => {
+  if (_req.method !== 'GET' || _req.path.startsWith('/api/') || _req.path.startsWith('/u/')) return next();
+  res.sendFile(path.join(clientDist, 'index.html'), (error) => {
+    if (error) next(error);
+  });
+});
 
 app.use((err, _req, res, _next) => {
   console.error(err);
