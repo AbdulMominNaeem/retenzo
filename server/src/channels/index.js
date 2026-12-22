@@ -34,11 +34,31 @@ async function twilio({ to, text, unsubscribeUrl }, whatsapp) {
   if (!res.ok) throw new Error(`Twilio ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
+async function waha({ to, text, unsubscribeUrl }) {
+  const baseUrl = (process.env.WAHA_BASE_URL || 'http://127.0.0.1:3000').replace(/\/$/, '');
+  const apiKey = process.env.WAHA_API_KEY;
+  if (!apiKey) throw new Error('WAHA_API_KEY is required');
+
+  const phone = String(to || '').replace(/\D/g, '');
+  if (!phone) throw new Error('A WhatsApp phone number is required');
+  const chatId = `${phone}@c.us`;
+  const res = await fetch(`${baseUrl}/api/sendText`, {
+    method: 'POST',
+    headers: { 'X-Api-Key': apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      session: process.env.WAHA_SESSION || 'default',
+      chatId,
+      text: `${text}\n\nOpt out: ${unsubscribeUrl}`,
+    }),
+  });
+  if (!res.ok) throw new Error(`WAHA ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
 // Add a push channel here later (FCM/APNs) using the DeviceToken model.
 const send = (channel, msg) => {
   if (channel === 'email') return sendEmail(msg);
   if (channel === 'sms') return twilio(msg, false);
-  if (channel === 'whatsapp') return twilio(msg, true);
+  if (channel === 'whatsapp') return process.env.WHATSAPP_PROVIDER === 'waha' ? waha(msg) : twilio(msg, true);
   throw new Error(`Unknown channel ${channel}`);
 };
 

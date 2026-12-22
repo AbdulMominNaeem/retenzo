@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.stack.example
+!server/.env.example
+!client/.env.example
+node_modules/
+client/dist/
+server/coverage/
+*.log

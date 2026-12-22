@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 
@@ -11,33 +11,20 @@ function Icon({ name, size = 20 }) {
 
 export default function Landing({ theme, onToggleTheme }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [messages, setMessages] = useState([{ from: 'bot', text: 'Hi! Welcome to Retenzo. How can we help your restaurant grow?' }]);
-  const [draft, setDraft] = useState('');
-  const chatEnd = useRef(null);
 
   useEffect(() => {
     const baseUrl = import.meta.env.VITE_CHATWOOT_BASE_URL;
     const websiteToken = import.meta.env.VITE_CHATWOOT_WEBSITE_TOKEN;
     if (!baseUrl || !websiteToken) return;
+    const normalizedBaseUrl = baseUrl.replace(/\/$/, '');
     const script = document.createElement('script');
-    script.src = `${baseUrl.replace(/\/$/, '')}/packs/js/sdk.js`;
+    script.src = `${normalizedBaseUrl}/packs/js/sdk.js`;
     script.defer = true;
     script.async = true;
-    script.onload = () => window.chatwootSDK?.run({ websiteToken, baseUrl: baseUrl.replace(/\/$/, '') });
+    script.onload = () => window.chatwootSDK?.run({ websiteToken, baseUrl: normalizedBaseUrl });
     document.body.appendChild(script);
+    return () => script.remove();
   }, []);
-
-  useEffect(() => chatEnd.current?.scrollIntoView({ behavior: 'smooth' }), [messages, chatOpen]);
-
-  const sendMessage = (event) => {
-    event.preventEvent?.();
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text) return;
-    setMessages((current) => [...current, { from: 'user', text }, { from: 'bot', text: 'Thanks — your message has been received. A Retenzo specialist will help you shortly.' }]);
-    setDraft('');
-  };
 
   return (
     <div className="landing-page">
@@ -189,12 +176,6 @@ await Retenzo.automations.send({
 
       <footer><Link className="landing-brand" to="/"><span className="landing-brand-mark">R</span><span>Retenzo</span></Link><p>Restaurant growth, thoughtfully.</p><div><Link to="/login">Log in</Link><Link to="/register">Create account</Link></div></footer>
 
-      <button className="chat-launcher" onClick={() => setChatOpen(!chatOpen)} aria-label="Open support chat"><Icon name="chat" size={24}/><span className="chat-status" /></button>
-      {chatOpen && <div className="chat-panel">
-        <header><div><span>R</span><div><strong>Retenzo Support</strong><small><i/> Typically replies instantly</small></div></div><button onClick={() => setChatOpen(false)} aria-label="Close chat">×</button></header>
-        <div className="chat-messages">{messages.map((message, index) => <div key={index} className={message.from}>{message.text}</div>)}<div ref={chatEnd}/></div>
-        <form onSubmit={sendMessage}><input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Write a message…" aria-label="Chat message"/><button aria-label="Send message">→</button></form>
-      </div>}
     </div>
   );
 }
