@@ -25,7 +25,7 @@ router.post('/send-code', codeLimit, async (req, res, next) => {
 router.post('/register-restaurant', async (req, res) => {
   const { restaurantName, email, password, mode } = req.body || {};
   if (!restaurantName || !email || !password || password.length < 8) {
-    return res.status(400).json({ error: 'restaurantName, email and password (8+ chars) required' });
+    return res.status(400).json({ error: 'Business name, email and password (8+ characters) required' });
   }
   if (await User.exists({ email: email.toLowerCase() })) return res.status(409).json({ error: 'Email in use' });
   const wrongCode = await emailCode.check(email.toLowerCase(), req.body.code);

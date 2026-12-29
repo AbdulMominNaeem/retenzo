@@ -91,9 +91,9 @@ export default function Profile({ restaurant, theme, onToggleTheme, onLogout, on
       {owner && (
         <>
           <section className="card">
-            <div className="section-heading"><h3>Your restaurant</h3><span className="tag">{restaurant?.plan || 'pro'} plan</span></div>
+            <div className="section-heading"><h3>Your business</h3><span className="tag">{restaurant?.plan || 'pro'} plan</span></div>
             <ul className="list">
-              {row('store', 'Restaurant name', restaurant?.name, open('restaurant', { name: restaurant?.name }))}
+              {row('store', 'Business name', restaurant?.name, open('restaurant', { name: restaurant?.name }))}
               <li>
                 <label className="item upload"><BrandMark restaurant={restaurant} /><span className="item-main"><strong>{restaurant?.logo ? 'Change logo' : 'Add your logo'}</strong><small>Shown to your staff and customers</small></span><Icon name="chevron" size={18} /><input type="file" accept="image/*" onChange={pickLogo} /></label>
               </li>
@@ -115,7 +115,7 @@ export default function Profile({ restaurant, theme, onToggleTheme, onLogout, on
         </>
       )}
 
-      {me.role === 'superadmin' && <section className="card"><h3>Platform</h3><ul className="list">{go('/dashboard/admin', 'store', 'Restaurants and administrators')}</ul></section>}
+      {me.role === 'superadmin' && <section className="card"><h3>Platform</h3><ul className="list">{go('/dashboard/admin', 'store', 'Businesses and administrators')}</ul></section>}
 
       <button className="ghost wide danger-button" onClick={onLogout}><Icon name="logout" size={18} />Log out</button>
 
@@ -144,7 +144,7 @@ export default function Profile({ restaurant, theme, onToggleTheme, onLogout, on
           <button className="big" disabled={busy}>Change password</button>
         </form>
       </Sheet>
-      <Sheet open={sheet === 'restaurant'} onClose={close} title="Restaurant name">
+      <Sheet open={sheet === 'restaurant'} onClose={close} title="Business name">
         {error}
         <form className="form" onSubmit={saveRestaurant}>
           <label>Name customers see<input value={f.name || ''} onChange={set('name')} required /></label>

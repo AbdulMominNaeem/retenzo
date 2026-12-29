@@ -9,6 +9,7 @@ export default function Admin() {
   const [selected, setSelected] = useState(null);
   const [users, setUsers] = useState([]);
   const [admins, setAdmins] = useState([]);
+  const [myId, setMyId] = useState('');
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
   const [query, setQuery] = useState('');
@@ -28,9 +29,10 @@ export default function Admin() {
     api('/admin/admins').then(setAdmins).catch(() => {});
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { api('/auth/me').then((me) => setMyId(me.user.id)).catch(() => {}); }, []);
 
   const patch = async (id, body) => {
-    try { await api(`/admin/restaurants/${id}`, { method: 'PATCH', body }); setSaved('Restaurant updated'); setErr(''); load(); return true; }
+    try { await api(`/admin/restaurants/${id}`, { method: 'PATCH', body }); setSaved('Business updated'); setErr(''); load(); return true; }
     catch (e) { setErr(e.message); return false; }
   };
 
@@ -46,7 +48,7 @@ export default function Admin() {
   }
 
   async function saveRestaurant() {
-    if (await patch(selected._id, edit)) setSaved('Restaurant settings updated');
+    if (await patch(selected._id, edit)) setSaved('Business settings updated');
   }
 
   async function createRestaurant(e) {
@@ -95,6 +97,21 @@ export default function Admin() {
     await patch(r._id, { status: 'suspended' });
   }
 
+  async function removeRestaurant() {
+    const name = window.prompt(`This deletes ${selected.name} for good: its logins, customers, cards, menu and orders. It cannot be undone.\n\nType the name to confirm.`);
+    if (name === null) return;
+    try {
+      await api(`/admin/restaurants/${selected._id}/delete`, { method: 'POST', body: { confirmName: name } });
+      setSelected(null); setErr(''); setSaved('Business deleted'); load();
+    } catch (e) { setErr(e.message); }
+  }
+
+  async function deleteAdmin(a) {
+    if (!window.confirm(`Delete the Super Admin ${a.email}?`)) return;
+    try { await api(`/admin/users/${a._id}`, { method: 'DELETE' }); setSaved('Admin deleted'); setErr(''); load(); }
+    catch (e) { setErr(e.message); }
+  }
+
   const visible = useMemo(() => rs.filter((r) => {
     const matchesStatus = statusFilter === 'all' || r.status === statusFilter;
     const q = query.trim().toLowerCase();
@@ -135,17 +152,17 @@ export default function Admin() {
 
   return (
     <>
-      <PageHead title="Restaurants" sub="Every account on the platform">
-        <button onClick={() => setShowCreate(true)}><Icon name="plus" size={18} />New restaurant</button>
+      <PageHead title="Businesses" sub="Every restaurant and café on the platform">
+        <button onClick={() => setShowCreate(true)}><Icon name="plus" size={18} />New business</button>
       </PageHead>
 
       <div className="stats">
         <div className="stat hero-stat"><b>{money(revenue?.totalRevenue)}</b><span>Platform revenue, last 30 days</span></div>
-        <div className="stat"><b>{rs.length}</b><span>Restaurants</span></div>
+        <div className="stat"><b>{rs.length}</b><span>Businesses</span></div>
         <div className="stat"><b>{activeCount}</b><span>Active</span></div>
       </div>
 
-      <div className="search"><Icon name="search" size={20} /><input type="search" placeholder="Search restaurants" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+      <div className="search"><Icon name="search" size={20} /><input type="search" placeholder="Search businesses" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
       <div className="chips" style={{ margin: '10px 0 12px' }}>
         {[['all', 'All'], ['active', 'Active'], ['suspended', 'Suspended']].map(([value, text]) => <button key={value} className={statusFilter === value ? 'active' : ''} onClick={() => setStatusFilter(value)}>{text}</button>)}
       </div>
@@ -163,13 +180,13 @@ export default function Admin() {
             </li>
           ))}
         </ul>
-        {!visible.length && <div className="empty-state">No matching restaurants.</div>}
+        {!visible.length && <div className="empty-state">No matching businesses.</div>}
       </section>
 
       <section className="card">
         <div className="section-heading"><h3>Administrators</h3><button className="ghost" onClick={() => setShowAdminCreate(true)}><Icon name="plus" size={18} />Add</button></div>
         <ul className="list">
-          {admins.map((a) => <li key={a._id} className="item"><span className="avatar">{a.email.slice(0, 1)}</span><span className="item-main"><strong>{a.email}</strong><small>{a.createdAt ? `Since ${new Date(a.createdAt).toLocaleDateString()}` : 'Super Admin'}</small></span></li>)}
+          {admins.map((a) => <li key={a._id} className="item"><span className="avatar">{a.email.slice(0, 1)}</span><span className="item-main"><strong>{a.email}</strong><small>{a.createdAt ? `Since ${new Date(a.createdAt).toLocaleDateString()}` : 'Super Admin'}</small></span>{a._id === myId ? <span className="tag">You</span> : myId && <button className="ghost danger-button" onClick={() => deleteAdmin(a)}>Delete</button>}</li>)}
         </ul>
       </section>
 
@@ -195,12 +212,13 @@ export default function Admin() {
           </div>
 
           {tab === 'settings' && <div className="form">
-            <label>Restaurant name<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+            <label>Business name<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
             <label>Address slug<input autoCapitalize="none" value={edit.slug} onChange={(e) => setEdit({ ...edit, slug: e.target.value })} /></label>
             <Choice label="How they take orders" options={modes} value={edit.mode} onChange={(mode) => setEdit({ ...edit, mode })} />
             <Choice label="Account status" options={[['active', 'Active'], ['suspended', 'Suspended']]} value={edit.status} onChange={(status) => setEdit({ ...edit, status })} />
             <button className="big" onClick={saveRestaurant}>Save settings</button>
-            {selected.status === 'active' && <button className="ghost danger-button" onClick={async () => { await deleteRestaurant(selected); setSelected(null); }}>Suspend restaurant</button>}
+            {selected.status === 'active' && <button className="ghost danger-button" onClick={async () => { await deleteRestaurant(selected); setSelected(null); }}>Suspend business</button>}
+            <button className="ghost danger-button" onClick={removeRestaurant}>Delete business permanently</button>
           </div>}
 
           {tab === 'services' && <div className="form">
@@ -241,14 +259,14 @@ export default function Admin() {
         </>}
       </Sheet>
 
-      <Sheet open={showCreate} onClose={close} title="New restaurant">
+      <Sheet open={showCreate} onClose={close} title="New business">
         {error}
         <form className="form" onSubmit={createRestaurant}>
-          <label>Restaurant name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
+          <label>Business name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
           <Choice label="How they take orders" options={modes} value={form.mode} onChange={(mode) => setForm({ ...form, mode })} />
           <label>Owner email (optional)<input type="email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} /></label>
           <label>Owner password (optional)<input type="password" autoComplete="new-password" minLength="8" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} placeholder="At least 8 characters" /></label>
-          <button className="big">Create restaurant</button>
+          <button className="big">Create business</button>
         </form>
       </Sheet>
 

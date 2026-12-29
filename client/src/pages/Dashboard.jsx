@@ -37,11 +37,11 @@ export default function Dashboard({ restaurant }) {
     <>
       <header className="welcome">
         {!d.admin && <BrandMark restaurant={restaurant} />}
-        <div><h2>{d.admin ? 'All restaurants' : restaurant?.name}</h2><p className="mute">The last 30 days</p></div>
+        <div><h2>{d.admin ? 'All businesses' : restaurant?.name}</h2><p className="mute">The last 30 days</p></div>
       </header>
       <div className="stats">
         {stat(money(d.revenue30d), 'Revenue', 'hero-stat')}
-        {d.admin && stat(d.restaurants, 'Restaurants')}
+        {d.admin && stat(d.restaurants, 'Businesses')}
         {d.admin && stat(d.users, 'Users')}
         {stat(d.orders30d, 'Orders')}
         {stat(d.customers, 'Customers')}
@@ -49,7 +49,7 @@ export default function Dashboard({ restaurant }) {
         {stat(money(d.averageOrderValue), 'Average order')}
       </div>
       <div className="quick">
-        {d.admin ? quick('/dashboard/admin', 'Manage restaurants', 'store') : <>
+        {d.admin ? quick('/dashboard/admin', 'Manage businesses', 'store') : <>
           {has('loyalty') && quick('/dashboard/scan', 'Scan a card', 'scan')}
           {quick('/dashboard/customers', 'Customers', 'users')}
           {has('automations') && quick('/dashboard/automations', 'Messages', 'bolt')}
@@ -59,7 +59,7 @@ export default function Dashboard({ restaurant }) {
 
       {d.admin && (
         <section className="card">
-          <h3>Restaurant performance</h3>
+          <h3>Business performance</h3>
           <ul className="list">
             {(d.restaurantRows || []).map((r) => (
               <li key={r.id} className="item">
@@ -69,7 +69,7 @@ export default function Dashboard({ restaurant }) {
               </li>
             ))}
           </ul>
-          {!(d.restaurantRows || []).length && <div className="empty-state">No restaurants yet.</div>}
+          {!(d.restaurantRows || []).length && <div className="empty-state">No businesses yet.</div>}
         </section>
       )}
 

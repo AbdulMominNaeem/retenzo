@@ -78,7 +78,7 @@ export default function Login({ onAuth, initialRegister = false, theme, onToggle
           <button type="button" className={reg ? '' : 'active'} onClick={mode(false)}>Log in</button>
           <button type="button" className={reg ? 'active' : ''} onClick={mode(true)}>Sign up</button>
         </div>
-        {reg && <label>Restaurant name<input autoComplete="organization" value={f.restaurantName} onChange={set('restaurantName')} required /></label>}
+        {reg && <label>Restaurant or café name<input autoComplete="organization" value={f.restaurantName} onChange={set('restaurantName')} required /></label>}
         <label>Email<input type="email" autoComplete="email" autoCapitalize="none" value={f.email} onChange={set('email')} required /></label>
         <label>{reg ? 'Password (8+ characters)' : 'Password'}
           <span className="password">

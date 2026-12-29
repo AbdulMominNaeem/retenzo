@@ -49,11 +49,11 @@ export default function Landing({ theme, onToggleTheme }) {
         <section className="landing-hero" id="product">
           <div className="hero-glow hero-glow-one" /><div className="hero-glow hero-glow-two" />
           <div className="hero-copy">
-            <div className="hero-kicker"><span />Restaurant growth, beautifully automated</div>
+            <div className="hero-kicker"><span />Restaurant and café growth, beautifully automated</div>
             <h1>Turn every guest into your <em>regular.</em></h1>
             <p>Retenzo brings orders, customers, POS, campaigns, and guest conversations into one calm workspace.</p>
             <div className="hero-actions">
-              <Link className="hero-primary" to="/register">Start your restaurant <span>→</span></Link>
+              <Link className="hero-primary" to="/register">Start your business <span>→</span></Link>
               <Link className="hero-secondary" to="/login">Log in to Retenzo</Link>
             </div>
             <div className="hero-proof"><span className="proof-stack"><i>J</i><i>M</i><i>A</i></span><span><b>Built for modern hospitality</b><small>No card required to get started</small></span></div>
@@ -106,7 +106,7 @@ export default function Landing({ theme, onToggleTheme }) {
         <section className="product-overview" id="overview">
           <div className="overview-heading">
             <div><p>Built around the full guest journey</p><h2>One platform.<br/><em>Every working moment.</em></h2></div>
-            <p>Retenzo connects the guest-facing, operational, and growth side of your restaurant—without disconnected spreadsheets or complicated setup.</p>
+            <p>Retenzo connects the guest-facing, operational, and growth side of your restaurant or café—without disconnected spreadsheets or complicated setup.</p>
           </div>
           <div className="overview-grid">
             <article className="overview-card overview-card-featured">
@@ -125,7 +125,7 @@ export default function Landing({ theme, onToggleTheme }) {
               <div className="overview-number">02</div><p>Automation</p><h3>Follow-ups that feel personal</h3><span>Trigger useful campaigns after visits, periods of inactivity, spend milestones, birthdays, and repeat behavior.</span><ul><li>Ready-made automation presets</li><li>Consent-aware messaging</li><li>Email delivery activity</li></ul>
             </article>
             <article className="overview-card">
-              <div className="overview-number">03</div><p>Growth intelligence</p><h3>Know what is working</h3><span>Monitor revenue, daily trends, top-selling products, customer repeat rates, and the health of every guest segment.</span><ul><li>30-day revenue insights</li><li>Repeat-customer reporting</li><li>Restaurant-level comparisons</li></ul>
+              <div className="overview-number">03</div><p>Growth intelligence</p><h3>Know what is working</h3><span>Monitor revenue, daily trends, top-selling products, customer repeat rates, and the health of every guest segment.</span><ul><li>30-day revenue insights</li><li>Repeat-customer reporting</li><li>Location-level comparisons</li></ul>
             </article>
           </div>
         </section>
@@ -151,7 +151,7 @@ export default function Landing({ theme, onToggleTheme }) {
           <div className="open-source-copy">
             <div className="open-source-badge"><span>‹/›</span> Open source</div>
             <p>Open, transparent, extensible</p><h2>Own the platform.<br/><em>Shape it your way.</em></h2>
-            <span>Retenzo is designed around an open source architecture and public integration patterns. Extend workflows, connect your POS, or customize the experience for your restaurant.</span>
+            <span>Retenzo is designed around an open source architecture and public integration patterns. Extend workflows, connect your POS, or customize the experience for your restaurant or café.</span>
             <div className="open-source-actions"><Link to="/register">Build with Retenzo <b>→</b></Link><a href="#overview">Explore the platform</a></div>
           </div>
           <div className="code-window"><div className="code-window-bar"><i/><i/><i/><span>retenzo / automate.js</span></div><pre><code>{`const guest = await Retenzo.guests.find({
@@ -174,7 +174,7 @@ await Retenzo.automations.send({
         </section>
       </main>
 
-      <footer><Link className="landing-brand" to="/"><span className="landing-brand-mark">R</span><span>Retenzo</span></Link><p>Restaurant growth, thoughtfully.</p><div><Link to="/login">Log in</Link><Link to="/register">Create account</Link></div></footer>
+      <footer><Link className="landing-brand" to="/"><span className="landing-brand-mark">R</span><span>Retenzo</span></Link><p>Restaurant and café growth, thoughtfully.</p><div><Link to="/login">Log in</Link><Link to="/register">Create account</Link></div></footer>
 
     </div>
   );

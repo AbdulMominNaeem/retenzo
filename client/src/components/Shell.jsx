@@ -18,7 +18,7 @@ export default function Shell({ user, restaurant, theme, onToggleTheme, onLogout
   const home = page('/dashboard', 'Home', 'home');
   const orders = page('/dashboard/orders', 'Orders', 'receipt');
   const tabs = admin
-    ? [home, page('/dashboard/admin', 'Restaurants', 'store')]
+    ? [home, page('/dashboard/admin', 'Businesses', 'store')]
     : [home, page('/dashboard/customers', 'Customers', 'users'), has('loyalty') && page('/dashboard/scan', 'Scan', 'scan'), pos ? page('/dashboard/pos', 'Sell', 'register') : orders].filter(Boolean);
   const extra = admin ? [] : [
     pos && orders,

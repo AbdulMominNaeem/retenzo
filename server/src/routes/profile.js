@@ -69,7 +69,7 @@ router.patch('/restaurant', requireRole('owner'), wrap(async (req, res) => {
   const update = {};
   if (req.body?.name !== undefined) {
     update.$set = { name: clean(req.body.name, 80) };
-    if (!update.$set.name) return res.status(400).json({ error: 'Restaurant name is required' });
+    if (!update.$set.name) return res.status(400).json({ error: 'Business name is required' });
   }
   if (logo === null) update.$unset = { logo: 1 };
   else if (logo !== undefined) {

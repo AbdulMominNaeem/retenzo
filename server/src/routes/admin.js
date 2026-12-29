@@ -1,5 +1,7 @@
 // Super Admin console. No tenant context: cross-tenant reads use the explicit system bypass.
 const router = require('express').Router();
+const mongoose = require('mongoose');
+const PassRegistration = require('../models/PassRegistration');
 const bcrypt = require('bcryptjs');
 const Restaurant = require('../models/Restaurant');
 const User = require('../models/User');
@@ -33,7 +35,7 @@ router.get('/restaurants', async (req, res) => {
 router.post('/restaurants', async (req, res) => {
   try {
     const { name, slug, mode, status, channels, owner } = req.body || {};
-    if (!name) return res.status(400).json({ error: 'Restaurant name is required' });
+    if (!name) return res.status(400).json({ error: 'Business name is required' });
 
     const base = slugify(slug || name);
     if (!base) return res.status(400).json({ error: 'Valid slug is required' });
@@ -63,7 +65,7 @@ router.post('/restaurants', async (req, res) => {
     await AuditLog.create({ restaurantId: restaurant._id, userId: req.user._id, action: 'restaurant.create', meta: { name: restaurant.name, ownerEmail: ownerUser?.email } });
     res.status(201).json({ ...restaurant.toObject(), owner: ownerUser ? { id: ownerUser._id, email: ownerUser.email, role: ownerUser.role } : null });
   } catch (e) {
-    if (e.code === 11000) return res.status(409).json({ error: 'Restaurant slug or user email already exists' });
+    if (e.code === 11000) return res.status(409).json({ error: 'That address or user email already exists' });
     res.status(400).json({ error: e.message });
   }
 });
@@ -124,7 +126,8 @@ router.patch('/users/:id', async (req, res) => {
 router.delete('/users/:id', async (req, res) => {
   const u = await User.findById(req.params.id);
   if (!u) return res.status(404).end();
-  if (u.role === 'superadmin') return res.status(400).json({ error: 'Cannot delete a super administrator' });
+  // Deleting others only, so there is always at least one Super Admin left.
+  if (String(u._id) === String(req.user._id)) return res.status(400).json({ error: 'You cannot delete your own account' });
   await User.deleteOne({ _id: u._id });
   await AuditLog.create({ restaurantId: u.restaurantId, userId: req.user._id, action: 'restaurant.user.delete', meta: { userId: u._id, email: u.email } });
   res.status(204).end();
@@ -155,7 +158,7 @@ router.patch('/restaurants/:id', async (req, res) => {
     await AuditLog.create({ restaurantId: r._id, userId: req.user._id, action: 'restaurant.update', meta: set });
     res.json(r);
   } catch (e) {
-    if (e.code === 11000) return res.status(409).json({ error: 'Restaurant slug already exists' });
+    if (e.code === 11000) return res.status(409).json({ error: 'That address is already in use' });
     res.status(400).json({ error: e.message });
   }
 });
@@ -167,6 +170,23 @@ router.delete('/restaurants/:id', async (req, res) => {
   await r.save();
   await AuditLog.create({ restaurantId: r._id, userId: req.user._id, action: 'restaurant.suspend', meta: { reason: req.body?.reason || 'Admin action' } });
   res.json({ ...r.toObject(), message: 'Restaurant suspended; data was preserved' });
+});
+
+// Removes a business and everything it owns, for good. The name must be typed to confirm.
+router.post('/restaurants/:id/delete', async (req, res) => {
+  const r = await Restaurant.findById(req.params.id).catch(() => null);
+  if (!r) return res.status(404).json({ error: 'Not found' });
+  if (String(req.body?.confirmName || '').trim().toLowerCase() !== r.name.trim().toLowerCase()) {
+    return res.status(400).json({ error: 'The name does not match. Nothing was deleted.' });
+  }
+  // Every collection that belongs to a business carries its id.
+  for (const Model of Object.values(mongoose.models)) {
+    if (Model.schema.path('restaurantId')) await runAsSystem(() => Model.deleteMany({ restaurantId: r._id }));
+  }
+  await PassRegistration.deleteMany({ serial: new RegExp(`^${r._id}\\.`) });
+  await Restaurant.deleteOne({ _id: r._id });
+  await AuditLog.create({ userId: req.user._id, action: 'restaurant.delete', meta: { name: r.name } });
+  res.status(204).end();
 });
 
 router.post('/restaurants/:id/reactivate', async (req, res) => {

@@ -107,3 +107,26 @@ test('built-in dashboard is available in browser', async () => {
   expect(dashboard.status).toBe(200);
   expect(dashboard.text).toContain('Retenzo Dashboard');
 });
+
+test('super admin deletes a business with everything in it, only when the name is typed', async () => {
+  const made = await request(app).post('/api/admin/restaurants').set(auth()).send({ name: 'Gone Cafe', owner: { email: 'gone@x.com', password: 'ownerpassword' } });
+  const login = () => request(app).post('/api/auth/login').send({ email: 'gone@x.com', password: 'ownerpassword' });
+  const owner = (await login()).body.token;
+  await request(app).post('/api/customers').set({ Authorization: `Bearer ${owner}` }).send({ name: 'Sam', phone: '03001112222' });
+  const url = `/api/admin/restaurants/${made.body._id}/delete`;
+
+  expect((await request(app).post(url).set(auth()).send({ confirmName: 'wrong' })).status).toBe(400);
+  expect((await request(app).post(url).set(auth()).send({ confirmName: 'gone cafe' })).status).toBe(204);
+  expect((await login()).status).toBe(401);
+  const Customer = require('../src/models/Customer');
+  const { runAsSystem } = require('../src/plugins/tenantScope');
+  expect(await runAsSystem(() => Customer.countDocuments({ restaurantId: made.body._id }))).toBe(0);
+});
+
+test('a Super Admin can delete other Super Admins, never themselves', async () => {
+  const other = await request(app).post('/api/admin/admins').set(auth()).send({ email: 'second@x.com', password: 'password12345' });
+  const me = (await request(app).get('/api/auth/me').set(auth())).body.user.id;
+  expect((await request(app).delete(`/api/admin/users/${me}`).set(auth())).status).toBe(400);
+  expect((await request(app).delete(`/api/admin/users/${other.body.id}`).set(auth())).status).toBe(204);
+});
+

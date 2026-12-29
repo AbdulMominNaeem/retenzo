@@ -14,7 +14,7 @@ const User = require('./models/User');
     await mongoose.connect(uri);
 
     const user = (await User.findOne({ email })) || new User({ email, role: 'superadmin' });
-    if (user.role !== 'superadmin') throw new Error(`${email} is already a restaurant account. Use another email.`);
+    if (user.role !== 'superadmin') throw new Error(`${email} is already a business account. Use another email.`);
     user.passwordHash = await bcrypt.hash(password, 12);
     user.passwordChangedAt = new Date();
     await user.save();
