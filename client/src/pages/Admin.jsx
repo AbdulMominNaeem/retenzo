@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { money } from '../money.js';
 import { Choice, Icon, PageHead, Sheet, Toast } from '../ui.jsx';
 
 export default function Admin() {
@@ -142,7 +143,6 @@ export default function Admin() {
     } catch (e) { setErr(e.message); }
   }
 
-  const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
   const activeCount = rs.filter((r) => r.status === 'active').length;
   const sheetOpen = !!selected || showCreate || showAdminCreate;
   const error = err && <p className="notice err">{err}</p>;

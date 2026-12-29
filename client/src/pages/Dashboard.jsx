@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { money } from '../money.js';
 import Retention from '../components/Retention.jsx';
 import { BrandMark, Icon, Loading } from '../ui.jsx';
 
-const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
 
 function RevenueChart({ trend }) {
   if (!trend.length) return <div className="empty-state">Sales will show here after your first order.</div>;

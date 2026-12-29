@@ -73,7 +73,7 @@ export default function App() {
             <>
               <Route path="/dashboard" element={<Dashboard restaurant={restaurant} />} />
               <Route path="/dashboard/customers" element={<Customers />} />
-              <Route path="/dashboard/pos" element={restaurant.mode === 'builtin_pos' ? <Pos /> : <Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard/pos" element={restaurant.mode === 'builtin_pos' ? <Pos owner={owner} /> : <Navigate to="/dashboard" replace />} />
               <Route path="/dashboard/automations" element={only('automations', <Automations restaurant={restaurant} owner={owner} />)} />
               <Route path="/dashboard/integrations" element={only('integrations', <Integrations restaurant={restaurant} />, owner)} />
               <Route path="/dashboard/deals" element={only('deals', <Deals owner={owner} />, owner)} />

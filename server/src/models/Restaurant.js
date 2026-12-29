@@ -31,6 +31,8 @@ const restaurantSchema = new mongoose.Schema({
     color: { type: String, default: '#1f2a44', match: /^#[0-9a-fA-F]{6}$/ },
   },
   logo: { type: String, select: false }, // PNG data URL
+  menuCategories: [{ type: String, trim: true, maxlength: 40 }], // added by the owner
+  menuSeeded: Boolean, // the starter menu is offered automatically once
   paidUntil: Date, // set by a Safepay payment; nothing is switched off when it passes
   location: {
     lat: { type: Number, min: -90, max: 90 },

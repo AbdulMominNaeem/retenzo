@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { money } from '../money.js';
 import { Choice, Icon, PageHead, Sheet } from '../ui.jsx';
 
-const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
 const tone = (status) => (status === 'cancelled' ? 'tag bad' : status === 'completed' ? 'tag good' : 'tag warm');
 const sources = { builtin_pos: 'Retenzo POS', external_pos: 'External POS', manual: 'Manual', import: 'Import' };
 

@@ -274,3 +274,10 @@ img.brand-mark.logo { object-fit: contain; background: #fff; border: 1px solid v
 /* Long names and emails shorten instead of widening the page */
 .item-main { grid-template-columns: minmax(0, 1fr); }
 .item-main h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* POS: category dropdown, product pictures */
+.pos-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 10px; }
+.product-image { width: 64px; height: 64px; flex: none; border-radius: 12px; object-fit: cover; }
+.menu-product .product-image { align-self: center; width: 84px; height: 84px; margin-bottom: 4px; }
+.product-letter { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 24px; font-weight: 800; }
+.picture-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: end; }
