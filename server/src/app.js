@@ -50,6 +50,9 @@ app.get('/u/:token', async (req, res) => {
 // External POS / automation-only ingest (API-key auth, tenant bound inside)
 app.use('/api/ingest', require('./routes/ingest'));
 
+// Safepay sends the payer's browser here. Nothing is trusted from it: the billing page asks Safepay.
+app.all('/api/pay/return', (_req, res) => res.redirect(303, `${(process.env.BASE_URL || '').replace(/\/$/, '')}/dashboard/billing`));
+
 // Customer-facing digital card (no login) and Apple Wallet callbacks
 app.use('/api/public', require('./routes/public'));
 app.use('/api/wallet/apple', require('./routes/appleWallet'));
@@ -69,6 +72,7 @@ app.use('/api/automations', ...tenant, requireService('automations'), require('.
 app.use('/api/dashboard', requireAuth, require('./routes/dashboard'));
 app.use('/api/integrations', ...tenant, requireService('integrations'), require('./routes/integrations'));
 app.use('/api/staff', ...tenant, require('./routes/staff'));
+app.use('/api/billing', ...tenant, require('./routes/billing'));
 app.use('/api/devices', ...tenant, require('./routes/devices'));
 app.use('/api/deals', ...tenant, requireService('deals'), require('./routes/deals'));
 app.use('/api/orders', ...tenant, require('./routes/orders'));

@@ -207,6 +207,7 @@ export default function Admin() {
             <div><b>{selected.usage?.orders || 0}</b><span>Orders</span></div>
             <div><b>{selected.usage?.messagesSent || 0}</b><span>Messages</span></div>
           </div>
+          {selected.paidUntil && <p className="mute">Paid until {new Date(selected.paidUntil).toLocaleDateString()}{new Date(selected.paidUntil) < new Date() ? ' (expired)' : ''}</p>}
           <div className="segmented">
             {['settings', 'team', 'services'].map((t) => <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>)}
           </div>

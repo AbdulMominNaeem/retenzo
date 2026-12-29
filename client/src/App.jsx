@@ -12,6 +12,7 @@ import Integrations from './pages/Integrations.jsx';
 import Admin from './pages/Admin.jsx';
 import Deals from './pages/Deals.jsx';
 import Orders from './pages/Orders.jsx';
+import Billing from './pages/Billing.jsx';
 import Scanner from './pages/Scanner.jsx';
 import Profile from './pages/Profile.jsx';
 import Loyalty from './pages/Loyalty.jsx';
@@ -77,6 +78,7 @@ export default function App() {
               <Route path="/dashboard/integrations" element={only('integrations', <Integrations restaurant={restaurant} />, owner)} />
               <Route path="/dashboard/deals" element={only('deals', <Deals owner={owner} />, owner)} />
               <Route path="/dashboard/orders" element={<Orders />} />
+              <Route path="/dashboard/billing" element={owner ? <Billing onChanged={load} /> : <Navigate to="/dashboard" replace />} />
               <Route path="/dashboard/scan" element={only('loyalty', <Scanner />)} />
               {profile}
               <Route path="/dashboard/loyalty" element={only('loyalty', <Loyalty onChanged={load} />, owner)} />

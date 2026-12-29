@@ -31,6 +31,7 @@ const restaurantSchema = new mongoose.Schema({
     color: { type: String, default: '#1f2a44', match: /^#[0-9a-fA-F]{6}$/ },
   },
   logo: { type: String, select: false }, // PNG data URL
+  paidUntil: Date, // set by a Safepay payment; nothing is switched off when it passes
   location: {
     lat: { type: Number, min: -90, max: 90 },
     lng: { type: Number, min: -180, max: 180 },

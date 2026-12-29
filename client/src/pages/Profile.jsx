@@ -97,6 +97,7 @@ export default function Profile({ restaurant, theme, onToggleTheme, onLogout, on
               <li>
                 <label className="item upload"><BrandMark restaurant={restaurant} /><span className="item-main"><strong>{restaurant?.logo ? 'Change logo' : 'Add your logo'}</strong><small>Shown to your staff and customers</small></span><Icon name="chevron" size={18} /><input type="file" accept="image/*" onChange={pickLogo} /></label>
               </li>
+              {go('/dashboard/billing', 'store', 'Plan and payment')}
               {has('loyalty') && go('/dashboard/loyalty', 'heart', 'Loyalty card and counter poster')}
               {has('integrations') && go('/dashboard/integrations', 'link', 'WhatsApp and integrations')}
               {has('automations') && go('/dashboard/automations', 'bolt', 'Automatic messages')}
