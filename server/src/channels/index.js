@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const push = require('../services/push');
 
 let transport;
 const mailer = () => (transport ||= process.env.SMTP_HOST
@@ -13,8 +14,10 @@ async function sendEmail({ to, subject, text, unsubscribeUrl, fromName }) {
   const info = await mailer().sendMail({
     from: `"${fromName}" <${process.env.MAIL_FROM || 'no-reply@retenzo.local'}>`,
     to, subject: subject || `A message from ${fromName}`,
-    text: `${text}\n\n--\nUnsubscribe: ${unsubscribeUrl}`,
-    headers: { 'List-Unsubscribe': `<${unsubscribeUrl}>` },
+    // Messages the person just asked for (their card link) have no unsubscribe footer.
+    ...(unsubscribeUrl
+      ? { text: `${text}\n\n--\nUnsubscribe: ${unsubscribeUrl}`, headers: { 'List-Unsubscribe': `<${unsubscribeUrl}>` } }
+      : { text }),
   });
   if (!process.env.SMTP_HOST) console.log('[dev email]', info.message);
 }
@@ -28,7 +31,7 @@ async function twilio({ to, text, unsubscribeUrl }, whatsapp) {
     headers: { Authorization: 'Basic ' + Buffer.from(`${sid}:${tok}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       To: whatsapp ? `whatsapp:${to}` : to, From: whatsapp ? `whatsapp:${from}` : from,
-      Body: `${text}\n\nOpt out: ${unsubscribeUrl}`,
+      Body: unsubscribeUrl ? `${text}\n\nOpt out: ${unsubscribeUrl}` : text,
     }),
   });
   if (!res.ok) throw new Error(`Twilio ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -48,14 +51,14 @@ async function waha({ to, text, unsubscribeUrl }) {
     body: JSON.stringify({
       session: process.env.WAHA_SESSION || 'default',
       chatId,
-      text: `${text}\n\nOpt out: ${unsubscribeUrl}`,
+      text: unsubscribeUrl ? `${text}\n\nOpt out: ${unsubscribeUrl}` : text,
     }),
   });
   if (!res.ok) throw new Error(`WAHA ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
-// Add a push channel here later (FCM/APNs) using the DeviceToken model.
 const send = (channel, msg) => {
+  if (channel === 'push') return push.send(msg);
   if (channel === 'email') return sendEmail(msg);
   if (channel === 'sms') return twilio(msg, false);
   if (channel === 'whatsapp') return process.env.WHATSAPP_PROVIDER === 'waha' ? waha(msg) : twilio(msg, true);

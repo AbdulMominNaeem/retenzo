@@ -14,13 +14,18 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       WAHA_API_KEY: ${WAHA_API_KEY:-local-waha-key-change-me}
+      WAHA_API_KEY_PLAIN: ${WAHA_API_KEY:-local-waha-key-change-me}
       WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-admin}
       WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:-local-waha-dashboard-change-me}
-      WHATSAPP_DEFAULT_ENGINE: WEBJS
+      WAHA_APPS_ENABLED: "true"
+      WAHA_APPS_ON: chatwoot
+      REDIS_URL: redis://chatwoot-redis:6379
+      WHATSAPP_DEFAULT_ENGINE: GOWS
     volumes:
       - waha_sessions:/app/.sessions
     depends_on:
       - mongo
+      - chatwoot-redis
 
   chatwoot-postgres:
     image: pgvector/pgvector:pg16
@@ -63,6 +68,8 @@ services:
       REDIS_URL: redis://chatwoot-redis:6379
       ACTIVE_STORAGE_SERVICE: local
       ENABLE_ACCOUNT_SIGNUP: "true"
+      # Chatwoot blocks webhooks to private addresses by default; WAHA lives on this private Docker network.
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK: "true"
     depends_on:
       chatwoot-postgres:
         condition: service_healthy
@@ -97,6 +104,9 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-replace-this-with-a-long-random-key}
       WEBHOOK_URL: http://localhost:5678/
       N8N_DIAGNOSTICS_ENABLED: "false"
+    # Lets workflows reach the Retenzo API running on this computer.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - n8n_data:/home/node/.n8n
 

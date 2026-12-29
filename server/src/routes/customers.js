@@ -3,6 +3,8 @@ const Customer = require('../models/Customer');
 const Order = require('../models/Order');
 const MessageLog = require('../models/MessageLog');
 const DeviceToken = require('../models/DeviceToken');
+const PushSubscription = require('../models/PushSubscription');
+const StampEvent = require('../models/StampEvent');
 const { findOrCreateCustomer } = require('../services/ingest');
 const jwt = require('jsonwebtoken');
 const channels = require('../channels');
@@ -137,6 +139,8 @@ router.delete('/:id', async (req, res) => {
     Order.updateMany({ customerId: req.params.id }, { $unset: { customerId: 1 } }),
     MessageLog.deleteMany({ customerId: req.params.id }),
     DeviceToken.deleteMany({ customerId: req.params.id }),
+    PushSubscription.deleteMany({ customerId: req.params.id }),
+    StampEvent.deleteMany({ customerId: req.params.id }),
   ]);
   res.status(204).end();
 });

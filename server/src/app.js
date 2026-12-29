@@ -3,7 +3,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
-const { requireAuth, requireTenant, requireRole, requireMode } = require('./middleware/auth');
+const { requireAuth, requireTenant, requireRole, requireMode, requireService } = require('./middleware/auth');
 const { runWithTenant } = require('./plugins/tenantScope');
 const Customer = require('./models/Customer');
 const path = require('node:path');
@@ -33,21 +33,29 @@ app.get('/u/:token', async (req, res) => {
 // External POS / automation-only ingest (API-key auth, tenant bound inside)
 app.use('/api/ingest', require('./routes/ingest'));
 
+// Customer-facing digital card (no login) and Apple Wallet callbacks
+app.use('/api/public', require('./routes/public'));
+app.use('/api/wallet/apple', require('./routes/appleWallet'));
+
 // Super Admin (no tenant)
 app.use('/api/admin', requireAuth, requireRole('superadmin'), require('./routes/admin'));
+
+// Own account, for every signed-in role
+app.use('/api/profile', requireAuth, require('./routes/profile'));
 
 // Tenant routes: auth + tenant binding, then roles
 const tenant = [requireAuth, requireTenant];
 app.use('/api/customers', ...tenant, require('./routes/customers'));
 app.use('/api/menu', ...tenant, require('./routes/menu'));
 app.use('/api/pos', ...tenant, requireMode('builtin_pos'), require('./routes/pos'));
-app.use('/api/automations', ...tenant, require('./routes/automations'));
+app.use('/api/automations', ...tenant, requireService('automations'), require('./routes/automations'));
 app.use('/api/dashboard', requireAuth, require('./routes/dashboard'));
-app.use('/api/integrations', ...tenant, require('./routes/integrations'));
+app.use('/api/integrations', ...tenant, requireService('integrations'), require('./routes/integrations'));
 app.use('/api/staff', ...tenant, require('./routes/staff'));
 app.use('/api/devices', ...tenant, require('./routes/devices'));
-app.use('/api/deals', ...tenant, require('./routes/deals'));
+app.use('/api/deals', ...tenant, requireService('deals'), require('./routes/deals'));
 app.use('/api/orders', ...tenant, require('./routes/orders'));
+app.use('/api/loyalty', ...tenant, requireService('loyalty'), require('./routes/loyalty'));
 
 // Serve the React landing page and authenticated SPA build.
 const clientDist = path.join(__dirname, '..', '..', 'client', 'dist');

@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { Choice, Icon, PageHead, Sheet } from '../ui.jsx';
+
+const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
+const tone = (status) => (status === 'cancelled' ? 'tag bad' : status === 'completed' ? 'tag good' : 'tag warm');
+const sources = { builtin_pos: 'Retenzo POS', external_pos: 'External POS', manual: 'Manual', import: 'Import' };
 
 export default function Orders() {
   const [data, setData] = useState({ items: [], total: 0 });
@@ -14,11 +19,11 @@ export default function Orders() {
     const params = new URLSearchParams({ ...(q && { q }), ...(status && { status }), ...(source && { source }) });
     api(`/orders?${params}`).then(setData).catch((e) => setMsg(e.message));
   };
-  useEffect(() => { load(); api('/orders/summary').then(setSummary).catch(() => {}); }, []);
+  useEffect(() => { api('/orders/summary').then(setSummary).catch(() => {}); }, []);
   useEffect(() => { const timer = setTimeout(load, 250); return () => clearTimeout(timer); }, [q, status, source]);
 
-  const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
   const revenue = useMemo(() => summary.statusRows.reduce((sum, row) => sum + (row.revenue || 0), 0), [summary]);
+  const who = (order) => order.customerId?.name || order.customerId?.email || 'Guest';
 
   function exportCsv() {
     const headers = ['Order','Date','Customer','Email','Status','Source','Subtotal','Discount','Tax','Total','Items','Payment','Loyalty Earned','Loyalty Redeemed'];
@@ -30,30 +35,49 @@ export default function Orders() {
 
   return (
     <>
-      <div className="page-heading"><div><p className="eyebrow">Sales history</p><h2>Orders</h2></div><button className="ghost" onClick={exportCsv}>Export CSV</button></div>
-      {msg && <p className="err notice">{msg}</p>}
+      <PageHead title="Orders" sub={`${data.total} matching`}><button className="ghost" onClick={exportCsv}>Export CSV</button></PageHead>
+      {msg && <p className="notice err">{msg}</p>}
 
-      <div className="grid admin-summary">
-        <div className="card stat"><b>{data.total}</b><span>Total matching orders</span></div>
-        <div className="card stat"><b>{money(revenue)}</b><span>Order value</span></div>
-        <div className="card stat"><b>{summary.statusRows.find((row) => row._id === 'completed')?.count || 0}</b><span>Completed orders</span></div>
+      <div className="stats">
+        <div className="stat"><b>{money(revenue)}</b><span>Order value</span></div>
+        <div className="stat"><b>{summary.statusRows.find((row) => row._id === 'completed')?.count || 0}</b><span>Completed</span></div>
       </div>
 
-      <div className="card admin-toolbar">
-        <input placeholder="Search order, code or item" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option><option value="open">Open</option><option value="preparing">Preparing</option><option value="ready">Ready</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
-        <select value={source} onChange={(e) => setSource(e.target.value)}><option value="">All sources</option><option value="builtin_pos">Built-in POS</option><option value="external_pos">External POS</option><option value="manual">Manual</option><option value="import">Import</option></select>
-        <span className="count-badge">{data.total}</span>
+      <div className="form" style={{ marginBottom: 12 }}>
+        <div className="search"><Icon name="search" size={20} /><input type="search" placeholder="Search order code or item" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <Choice label="Status" value={status} onChange={setStatus} options={[['', 'All'], ['open', 'Open'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['completed', 'Done'], ['cancelled', 'Cancelled']]} />
+        <Choice label="From" value={source} onChange={setSource} options={[['', 'Anywhere'], ...Object.entries(sources)]} />
       </div>
 
-      <section className="card"><div className="table-wrap"><table>
-        <thead><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Items</th><th>Status</th><th>Source</th><th>Total</th><th /></tr></thead>
-        <tbody>{data.items.map((order) => (
-          <tr key={order._id}><td><strong>{order.code || order._id.slice(-6)}</strong></td><td>{new Date(order.placedAt).toLocaleString()}</td><td>{order.customerId?.name || order.customerId?.email || 'Guest'}</td><td>{order.items?.reduce((sum, item) => sum + (item.qty || 1), 0) || 0} items</td><td><span className="tag">{order.status}</span></td><td>{order.source}</td><td><strong>{money(order.total)}</strong></td><td><button className="ghost" onClick={() => setSelected(order)}>Details</button></td></tr>
-        ))}{!data.items.length && <tr><td colSpan="8" className="mute">No orders found.</td></tr>}</tbody>
-      </table></div></section>
+      <section className="card">
+        <ul className="list">
+          {data.items.map((order) => (
+            <li key={order._id}>
+              <button className="item" onClick={() => setSelected(order)}>
+                <span className="item-main"><strong>{order.code || order._id.slice(-6)} · {who(order)}</strong><small>{new Date(order.placedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</small></span>
+                <span className="item-end"><strong>{money(order.total)}</strong><span className={tone(order.status)}>{order.status}</span></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {!data.items.length && <div className="empty-state">No orders found.</div>}
+      </section>
 
-      {selected && <section className="card admin-detail"><div className="section-heading"><div><p className="eyebrow">Order details</p><h3>{selected.code || selected._id}</h3></div><button className="ghost" onClick={() => setSelected(null)}>Close</button></div><div className="detail-stat-grid"><div><b>{money(selected.total)}</b><span>Total</span></div><div><b>{selected.loyaltyEarned || 0}</b><span>Loyalty earned</span></div><div><b>{selected.loyaltyRedeemed || 0}</b><span>Loyalty redeemed</span></div></div><div className="table-wrap"><table><thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Line total</th></tr></thead><tbody>{(selected.items || []).map((item, index) => <tr key={index}><td>{item.name}</td><td>{item.qty}</td><td>{money(item.price)}</td><td>{money(item.qty * item.price)}</td></tr>)}</tbody></table></div></section>}
+      <Sheet open={!!selected} onClose={() => setSelected(null)} title={selected ? `Order ${selected.code || selected._id.slice(-6)}` : ''}>
+        {selected && <>
+          <p className="mute">{who(selected)} · {sources[selected.source] || selected.source} · {new Date(selected.placedAt).toLocaleString()}</p>
+          <ul className="list">
+            {(selected.items || []).map((item, index) => (
+              <li key={index} className="item"><span className="item-main"><strong>{item.name}</strong><small>{item.qty} × {money(item.price)}</small></span><strong>{money(item.qty * item.price)}</strong></li>
+            ))}
+          </ul>
+          <div className="facts">
+            <div><b>{money(selected.total)}</b><span>Total</span></div>
+            <div><b>{selected.loyaltyEarned || 0}</b><span>Points earned</span></div>
+            <div><b>{selected.loyaltyRedeemed || 0}</b><span>Points used</span></div>
+          </div>
+        </>}
+      </Sheet>
     </>
   );
 }

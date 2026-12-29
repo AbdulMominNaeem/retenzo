@@ -1,0 +1,44 @@
+[
+  {
+    "id": "retenzoWhatsApp1",
+    "name": "Retenzo - WhatsApp to CRM",
+    "active": false,
+    "nodes": [
+      {
+        "parameters": { "httpMethod": "POST", "path": "retenzo-waha", "options": {} },
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.1,
+        "position": [0, 0],
+        "id": "5b0c5bb0-6a4d-4c5c-9d53-0f0c7f1f7a01",
+        "name": "WhatsApp message from WAHA",
+        "webhookId": "5b0c5bb0-6a4d-4c5c-9d53-0f0c7f1f7a02"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:4000/api/ingest/whatsapp",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [{ "name": "x-api-key", "value": "={{ $json.headers['x-api-key'] }}" }]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ event: $json.body.event, payload: { id: $json.body.payload?.id, timestamp: $json.body.payload?.timestamp, from: $json.body.payload?.from, fromMe: $json.body.payload?.fromMe, body: $json.body.payload?.body, _data: { notifyName: $json.body.payload?._data?.Info?.PushName || $json.body.payload?._data?.notifyName } } }) }}",
+          "options": { "timeout": 15000 }
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [260, 0],
+        "id": "5b0c5bb0-6a4d-4c5c-9d53-0f0c7f1f7a03",
+        "name": "Save customer in Retenzo",
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000
+      }
+    ],
+    "connections": {
+      "WhatsApp message from WAHA": { "main": [[{ "node": "Save customer in Retenzo", "type": "main", "index": 0 }]] }
+    },
+    "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none" }
+  }
+]

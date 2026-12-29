@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { Choice, Icon, PageHead, Sheet, Stepper, Toast } from '../ui.jsx';
 
 export default function Deals({ owner }) {
   const [deals, setDeals] = useState([]);
   const [menu, setMenu] = useState([]);
   const [form, setForm] = useState({ name: '', description: '', dealType: 'party', value: '', minPartySize: 2, maxPartySize: 4, minSpend: '', startAt: '', endAt: '', active: true, menuItemIds: [] });
   const [msg, setMsg] = useState('');
+  const [open, setOpen] = useState(false);
 
   const load = () => {
     api('/deals').then(setDeals).catch((e) => setMsg(e.message));
@@ -16,9 +18,9 @@ export default function Deals({ owner }) {
   async function create(e) {
     e.preventDefault(); setMsg('');
     try {
-      await api('/deals', { method: 'POST', body: form });
+      await api('/deals', { method: 'POST', body: { ...form, value: form.value || 0 } });
       setForm({ name: '', description: '', dealType: 'party', value: '', minPartySize: 2, maxPartySize: 4, minSpend: '', startAt: '', endAt: '', active: true, menuItemIds: [] });
-      setMsg('Deal created'); load();
+      setMsg('Deal created'); setOpen(false); load();
     } catch (e) { setMsg(e.message); }
   }
 
@@ -41,34 +43,60 @@ export default function Deals({ owner }) {
     } catch (e) { setMsg(e.message); }
   }
 
+  const good = msg.startsWith('Smart') || msg === 'Deal created';
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const offer = (d) => (d.dealType === 'percentage' ? `${d.value}% off` : d.dealType === 'fixed' ? `${d.value.toFixed(2)} off` : 'Party offer');
+  const day = (v) => new Date(v).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const toggleItem = (id) => setForm((f) => ({ ...f, menuItemIds: f.menuItemIds.includes(id) ? f.menuItemIds.filter((x) => x !== id) : [...f.menuItemIds, id] }));
+
   return (
     <>
-      <div className="page-heading"><div><p className="eyebrow">Promotions</p><h2>Deals & party offers</h2></div>{owner && <button onClick={sendRecommendations}>Send smart follow-ups</button>}</div>
-      {msg && <p className={msg.includes('sent') || msg.includes('created') ? 'ok notice' : 'err notice'}>{msg}</p>}
+      <PageHead title="Deals" sub="Offers and party packages">
+        {owner && <button className="ghost" onClick={sendRecommendations}><Icon name="mail" size={18} />Send follow-ups</button>}
+        {owner && <button onClick={() => { setMsg(''); setOpen(true); }}><Icon name="plus" size={18} />New deal</button>}
+      </PageHead>
 
-      {owner && <form className="card admin-create" onSubmit={create}>
-        <div className="section-heading"><div><p className="eyebrow">New promotion</p><h3>Create deal</h3></div></div>
-        <div className="admin-form-grid">
-          <label>Deal name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Family dinner for 4" required /></label>
-          <label>Deal type<select value={form.dealType} onChange={(e) => setForm({ ...form, dealType: e.target.value })}><option value="party">Party deal</option><option value="percentage">Percentage discount</option><option value="fixed">Fixed discount</option></select></label>
-          <label>{form.dealType === 'percentage' ? 'Percentage' : 'Discount value'}<input type="number" min="0" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required /></label>
-          <label>Minimum guests<input type="number" min="1" value={form.minPartySize} onChange={(e) => setForm({ ...form, minPartySize: e.target.value })} /></label>
-          <label>Maximum guests<input type="number" min="1" value={form.maxPartySize} onChange={(e) => setForm({ ...form, maxPartySize: e.target.value })} /></label>
-          <label>Minimum spend<input type="number" min="0" value={form.minSpend} onChange={(e) => setForm({ ...form, minSpend: e.target.value })} /></label>
-          <label>Start date<input type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} /></label>
-          <label>End date<input type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} /></label>
-          <label>Included products<select multiple value={form.menuItemIds} onChange={(e) => setForm({ ...form, menuItemIds: [...e.target.selectedOptions].map((option) => option.value) })}>{menu.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label>
-        </div>
-        <label style={{ display: 'grid', gap: 5 }}><span>Description</span><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Four mains, two sides and a shared dessert" /></label>
-        <div className="row"><label><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Active</label><button>Create deal</button></div>
-      </form>}
+      <section className="card">
+        <ul className="list">
+          {deals.map((deal) => (
+            <li key={deal._id}>
+              <div className="item">
+                <span className="avatar"><Icon name="gift" /></span>
+                <span className="item-main"><strong>{deal.name}</strong><small>{offer(deal)} · {deal.minPartySize}–{deal.maxPartySize} guests</small><small>{deal.startAt ? day(deal.startAt) : 'Anytime'} – {deal.endAt ? day(deal.endAt) : 'no end date'}</small></span>
+                {owner
+                  ? <input type="checkbox" aria-label={`${deal.name} is active`} checked={!!deal.active} onChange={() => toggle(deal)} />
+                  : <span className={deal.active ? 'tag good' : 'tag'}>{deal.active ? 'Active' : 'Paused'}</span>}
+              </div>
+              {deal.description && <p className="mute">{deal.description}</p>}
+              {owner && <div className="item-actions"><button className="ghost danger-button" onClick={() => remove(deal)}>Delete</button></div>}
+            </li>
+          ))}
+        </ul>
+        {!deals.length && <div className="empty-state">No deals yet.</div>}
+      </section>
 
-      <section className="card"><div className="table-wrap"><table>
-        <thead><tr><th>Deal</th><th>Type</th><th>Party</th><th>Offer</th><th>Validity</th><th>Status</th>{owner && <th>Actions</th>}</tr></thead>
-        <tbody>{deals.map((deal) => (
-          <tr key={deal._id}><td><strong>{deal.name}</strong><br /><span className="mute">{deal.description}</span></td><td>{deal.dealType}</td><td>{deal.minPartySize}–{deal.maxPartySize}</td><td>{deal.dealType === 'percentage' ? `${deal.value}%` : deal.dealType === 'fixed' ? `${deal.value.toFixed(2)} off` : 'Party offer'}</td><td>{deal.startAt ? new Date(deal.startAt).toLocaleDateString() : 'Anytime'} – {deal.endAt ? new Date(deal.endAt).toLocaleDateString() : 'No end'}</td><td><span className={deal.active ? 'tag active-tag' : 'tag'}>{deal.active ? 'Active' : 'Paused'}</span></td>{owner && <td><div className="row"><button className="ghost" onClick={() => toggle(deal)}>{deal.active ? 'Pause' : 'Activate'}</button><button className="ghost danger-button" onClick={() => remove(deal)}>Delete</button></div></td>}</tr>
-        ))}{!deals.length && <tr><td colSpan="7" className="mute">No deals created yet.</td></tr>}</tbody>
-      </table></div></section>
+      <Sheet open={open} onClose={() => setOpen(false)} title="New deal">
+        {msg && !good && <p className="notice err">{msg}</p>}
+        <form className="form" onSubmit={create}>
+          <label>Deal name<input value={form.name} onChange={set('name')} placeholder="Family dinner for 4" required /></label>
+          <Choice label="Kind of deal" value={form.dealType} onChange={(dealType) => setForm({ ...form, dealType })} options={[['party', 'Party package'], ['percentage', '% off'], ['fixed', 'Money off']]} />
+          {form.dealType === 'percentage' && <Choice label="How much off" value={Number(form.value)} onChange={(value) => setForm({ ...form, value })} options={[5, 10, 15, 20, 25, 50].map((n) => [n, `${n}%`])} />}
+          {form.dealType === 'fixed' && <label>Amount off<input type="number" inputMode="decimal" min="0" value={form.value} onChange={set('value')} required /></label>}
+          <Stepper label="Guests, at least" min={1} max={50} value={form.minPartySize} onChange={(minPartySize) => setForm({ ...form, minPartySize, maxPartySize: Math.max(minPartySize, form.maxPartySize) })} />
+          <Stepper label="Guests, at most" min={1} max={50} value={form.maxPartySize} onChange={(maxPartySize) => setForm({ ...form, maxPartySize, minPartySize: Math.min(maxPartySize, form.minPartySize) })} />
+          <details><summary><strong>Dates, minimum spend and description</strong></summary><div className="form">
+          <label>Minimum spend<input type="number" inputMode="decimal" min="0" value={form.minSpend} onChange={set('minSpend')} /></label>
+          <label>Starts<input type="datetime-local" value={form.startAt} onChange={set('startAt')} /></label>
+          <label>Ends<input type="datetime-local" value={form.endAt} onChange={set('endAt')} /></label>
+          {!!menu.length && <details><summary><strong>Included products ({form.menuItemIds.length})</strong></summary>{menu.map((item) => <label key={item._id} className="check"><input type="checkbox" checked={form.menuItemIds.includes(item._id)} onChange={() => toggleItem(item._id)} />{item.name}</label>)}</details>}
+          <label>Description<textarea value={form.description} onChange={set('description')} placeholder="Four mains, two sides and a shared dessert" /></label>
+          </div></details>
+          <label className="check"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Active now</label>
+          <button className="big">Create deal</button>
+        </form>
+      </Sheet>
+
+      {!open && <Toast message={msg} error={!good} onClose={() => setMsg('')} />}
     </>
   );
 }

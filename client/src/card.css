@@ -1,0 +1,40 @@
+/* Customer card pages, plus the stamp pieces staff see. Phone rules follow .claude/skills/mobile-native. */
+.lc { --shop: #1f2a44; min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); color: var(--ink); }
+.lc-hero { margin: 0 -16px; padding: calc(22px + env(safe-area-inset-top, 0px)) 22px 76px; border-radius: 0 0 32px 32px; background: radial-gradient(circle at 90% -10%, rgba(255,255,255,.28), transparent 55%), var(--shop); color: #fff; }
+.lc-head { display: flex; align-items: center; gap: 12px; }
+.lc-head img, .lc-head .lc-initial { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; object-fit: contain; background: #fff; color: var(--shop); font: 800 22px var(--display); }
+.lc-head h1 { color: #fff; font-size: 24px; }
+.lc-hero > p { margin: 18px 0 0; font: 750 26px/1.2 var(--display); text-wrap: balance; }
+.lc-panel, .lc-card { position: relative; margin-top: -54px; padding: 20px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 44px rgba(20, 12, 6, .18); }
+.lc-panel form { display: grid; gap: 14px; }
+.lc-count { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.lc-count b { font: 800 34px var(--display); }
+.lc-count span { color: var(--muted); font-weight: 700; text-align: right; }
+.lc-bar { height: 8px; margin-top: 18px; overflow: hidden; border-radius: 99px; background: var(--surface-2); }
+.lc-bar i { display: block; height: 100%; border-radius: 99px; background: var(--shop); transition: width .5s ease-out; }
+html[data-theme="dark"] .lc-bar i { background: var(--accent); }
+.lc-ready { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 14px; border-radius: 16px; background: var(--good-soft); color: var(--good); font-weight: 800; animation: pop .5s ease-out; }
+.lc-qr { display: grid; justify-items: center; gap: 4px; margin-top: 16px; padding: 18px; border-radius: 24px; background: #fff; color: #111; border: 1px solid var(--line); font: 800 18px ui-monospace, monospace; letter-spacing: .24em; }
+.lc-qr p { margin: 0; color: #666; font: 600 13px Inter, sans-serif; letter-spacing: 0; }
+.lc-hint { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.lc-actions { display: grid; gap: 10px; margin-top: 16px; }
+.lc .lc-button, .lc .lc-primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; border-radius: 99px; font-size: 16px; font-weight: 750; text-decoration: none; }
+.lc .lc-primary { background: var(--shop); color: #fff; border: 0; }
+.lc .lc-button:not(.lc-primary) { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.lc .lc-wallet:not(.lc-primary) { background: #111; color: #fff; border-color: #111; }
+.lc .lc-button:active { transform: scale(.97); }
+
+.preview-card { --shop: #1f2a44; margin-bottom: 14px; padding: 18px; border-radius: 22px; background: radial-gradient(circle at 90% -10%, rgba(255,255,255,.28), transparent 55%), var(--shop); color: #fff; }
+.preview-card p { margin: 14px 0 0; text-align: center; }
+.preview-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font: 750 18px var(--display); }
+.preview-head img { width: 36px; height: 36px; border-radius: 10px; object-fit: contain; background: #fff; }
+
+.stamp-grid { display: grid; gap: 10px; justify-items: center; }
+.stamp { display: grid; place-items: center; width: 100%; max-width: 62px; aspect-ratio: 1; border: 2px dashed color-mix(in srgb, currentColor 35%, transparent); border-radius: 50%; font-size: 13px; font-weight: 800; color: inherit; }
+.stamp.prize { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.stamp.filled { border: 0; background: var(--shop, #a5611f); color: #fff; box-shadow: inset 0 0 0 3px color-mix(in srgb, #fff 40%, transparent); transform: rotate(-8deg); animation: pop .45s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+.stamp.filled:nth-child(even) { transform: rotate(7deg); }
+.preview-card .stamp.filled { background: #fff; color: var(--shop); }
+.stamp img { width: 70%; height: 70%; object-fit: contain; border-radius: 50%; background: #fff; }
+.qr { display: block; max-width: 100%; height: auto; }
+@keyframes pop { from { opacity: 0; transform: scale(1.7) rotate(-20deg); } }

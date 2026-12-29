@@ -19,7 +19,9 @@
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.5.0",
-    "nodemailer": "^6.9.14"
+    "nodemailer": "^6.9.14",
+    "passkit-generator": "^3.7.2",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "jest": "^29.7.0",

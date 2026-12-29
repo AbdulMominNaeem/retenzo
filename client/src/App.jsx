@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { api, hasToken, setToken } from './api';
-import ThemeToggle from './components/ThemeToggle.jsx';
+import Shell from './components/Shell.jsx';
 import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -12,6 +12,10 @@ import Integrations from './pages/Integrations.jsx';
 import Admin from './pages/Admin.jsx';
 import Deals from './pages/Deals.jsx';
 import Orders from './pages/Orders.jsx';
+import Scanner from './pages/Scanner.jsx';
+import Profile from './pages/Profile.jsx';
+import Loyalty from './pages/Loyalty.jsx';
+import { Card, Join } from './pages/CardPages.jsx';
 
 export default function App() {
   const [me, setMe] = useState(null);
@@ -37,6 +41,11 @@ export default function App() {
     </Routes>
   );
 
+  // Customer card pages work without any staff login.
+  if (/^\/(join|card)\//.test(window.location.pathname)) {
+    return <Routes><Route path="/join/:slug" element={<Join />} /><Route path="/card/:slug/:token" element={<Card />} /></Routes>;
+  }
+
   if (['/', '/login', '/register'].includes(window.location.pathname)) return publicRoutes;
 
   if (loading) return <main className="loading-state"><div className="loader" /><span>Loading workspace…</span></main>;
@@ -45,53 +54,36 @@ export default function App() {
   const { user, restaurant } = me;
   const admin = user.role === 'superadmin';
   const owner = user.role === 'owner';
-  const link = (to, label, icon) => <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}><span className="nav-icon" aria-hidden="true">{icon}</span><span>{label}</span></NavLink>;
+  // Pages for services outside the plan lead back home.
+  const only = (service, element, allowed = true) => (allowed && restaurant?.services?.[service] !== false ? element : <Navigate to="/dashboard" replace />);
+  const profile = <Route path="/dashboard/profile" element={<Profile restaurant={restaurant} theme={theme} onToggleTheme={toggleTheme} onLogout={logout} onChanged={load} />} />;
 
   return (
-    <div className="app-shell">
-      <nav>
-        <div className="brand"><span className="brand-mark">R</span><span>Retenzo</span></div>
-        <div className="nav-links">
-          {admin ? [link('/dashboard', 'Dashboard', '⌂'), link('/dashboard/admin', 'Restaurants', '▦')] : [
-            link('/dashboard', 'Dashboard', '⌂'), link('/dashboard/customers', 'Customers', '♙'),
-            restaurant.mode === 'builtin_pos' && link('/dashboard/pos', 'POS', '▣'),
-            link('/dashboard/automations', 'Automations', '↗'),
-            owner && link('/dashboard/deals', 'Deals', '◆'),
-            link('/dashboard/orders', 'Orders', '▤'),
-          ]}
-        </div>
-        <div className="nav-theme-row">
-          <span>{theme === 'dark' ? 'Dark theme' : 'Light theme'}</span>
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-        </div>
-        <div className="nav-account">
-          <div className="account-avatar">{(restaurant?.name || user.email).slice(0, 1).toUpperCase()}</div>
-          <div className="account-copy"><strong>{restaurant?.name || 'Administrator'}</strong><span>{user.email}</span></div>
-          <button className="logout-button" onClick={logout} title="Log out" aria-label="Log out">↪</button>
-        </div>
-      </nav>
-      <main>
+    <Shell user={user} restaurant={restaurant} theme={theme} onToggleTheme={toggleTheme} onLogout={logout}>
         <Routes>
           {admin ? (
             <>
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/dashboard/admin" element={<Admin />} />
+              {profile}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </>
           ) : (
             <>
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard" element={<Dashboard services={restaurant.services} />} />
               <Route path="/dashboard/customers" element={<Customers />} />
               <Route path="/dashboard/pos" element={restaurant.mode === 'builtin_pos' ? <Pos /> : <Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard/automations" element={<Automations restaurant={restaurant} owner={owner} />} />
-              <Route path="/dashboard/integrations" element={owner ? <Integrations restaurant={restaurant} /> : <Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard/deals" element={owner ? <Deals owner={owner} /> : <Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard/automations" element={only('automations', <Automations restaurant={restaurant} owner={owner} />)} />
+              <Route path="/dashboard/integrations" element={only('integrations', <Integrations restaurant={restaurant} />, owner)} />
+              <Route path="/dashboard/deals" element={only('deals', <Deals owner={owner} />, owner)} />
               <Route path="/dashboard/orders" element={<Orders />} />
+              <Route path="/dashboard/scan" element={only('loyalty', <Scanner />)} />
+              {profile}
+              <Route path="/dashboard/loyalty" element={only('loyalty', <Loyalty />, owner)} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </>
           )}
         </Routes>
-      </main>
-    </div>
+    </Shell>
   );
 }

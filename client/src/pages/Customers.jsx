@@ -1,126 +1,152 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
+import { Icon, PageHead, Sheet, Toast } from '../ui.jsx';
+
+const empty = { name: '', email: '', phone: '', consentEmail: false };
 
 export default function Customers() {
   const [data, setData] = useState({ items: [], total: 0 });
   const [q, setQ] = useState('');
   const [segment, setSegment] = useState('');
-  const [msg, setMsg] = useState('');
-  const [f, setF] = useState({ name: '', email: '', phone: '', consentEmail: false });
+  const [msg, setMsg] = useState({});
+  const [f, setF] = useState(empty);
   const [followup, setFollowup] = useState({ subject: '', text: '' });
-  const [showFollowup, setShowFollowup] = useState(false);
+  const [sheet, setSheet] = useState(null); // 'add' | 'email' | a customer
+  const say = (text) => setMsg({ text });
+  const fail = (e) => setMsg({ text: e.message, error: true });
 
   const load = useCallback(() => {
     const p = new URLSearchParams({ ...(q && { q }), ...(segment && { segment }) });
-    api(`/customers?${p}`).then(setData).catch((e) => setMsg(e.message));
+    api(`/customers?${p}`).then(setData).catch(fail);
   }, [q, segment]);
   useEffect(() => { load(); }, [load]);
 
+  const close = () => { setSheet(null); setMsg({}); };
+
   async function add(e) {
-    e.preventDefault(); setMsg('');
+    e.preventDefault();
     try {
       await api('/customers', { method: 'POST', body: { name: f.name, email: f.email || undefined, phone: f.phone || undefined, consent: { email: f.consentEmail } } });
-      setF({ name: '', email: '', phone: '', consentEmail: false }); load();
-    } catch (e) { setMsg(e.message); }
+      setF(empty); setSheet(null); say('Customer added'); load();
+    } catch (e) { fail(e); }
   }
   async function importCsv(e) {
     const file = e.target.files[0]; if (!file) return;
-    try { const r = await api('/customers/import', { method: 'POST', csv: await file.text() }); setMsg(`Imported: ${r.created} new, ${r.updated} updated, ${r.skipped} skipped`); load(); }
-    catch (er) { setMsg(er.message); }
+    try { const r = await api('/customers/import', { method: 'POST', csv: await file.text() }); setSheet(null); say(`Imported: ${r.created} new, ${r.updated} updated, ${r.skipped} skipped`); load(); }
+    catch (er) { fail(er); }
     e.target.value = '';
   }
   async function remove(id) {
     if (!confirm('Delete this customer and their message history?')) return;
-    await api(`/customers/${id}`, { method: 'DELETE' }); load();
+    try { await api(`/customers/${id}`, { method: 'DELETE' }); setSheet(null); say('Customer deleted'); load(); } catch (e) { fail(e); }
   }
   async function exportData(id) {
-    const d = await api(`/customers/${id}/export`);
-    const customer = d.customer || {};
-    const headers = ['Record','Date','Name','Email','Phone','Visits','Total Spend','Loyalty Points','Status','Amount','Items','Channel','Details'];
-    const rows = [[ 'Customer', customer.createdAt || '', customer.name || '', customer.email || '', customer.phone || '', customer.stats?.visits || 0, customer.stats?.totalSpend || 0, customer.loyalty?.points || 0, customer.unsubscribedAt ? 'Unsubscribed' : 'Active', '', '', '', '' ]];
-    (d.orders || []).forEach((order) => rows.push(['Order', order.placedAt || '', customer.name || '', customer.email || '', customer.phone || '', '', '', '', order.status || '', order.total || 0, (order.items || []).map((item) => `${item.qty}x ${item.name}`).join('; '), '', '']));
-    (d.messages || []).forEach((message) => rows.push(['Message', message.sentAt || message.createdAt || '', customer.name || '', customer.email || '', customer.phone || '', '', '', '', message.status || '', '', '', message.channel || '', message.error || '']));
-    const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = `customer-${customer.name || id}.csv`; link.click(); URL.revokeObjectURL(url);
+    try {
+      const d = await api(`/customers/${id}/export`);
+      const customer = d.customer || {};
+      const headers = ['Record','Date','Name','Email','Phone','Visits','Total Spend','Loyalty Points','Status','Amount','Items','Channel','Details'];
+      const rows = [[ 'Customer', customer.createdAt || '', customer.name || '', customer.email || '', customer.phone || '', customer.stats?.visits || 0, customer.stats?.totalSpend || 0, customer.loyalty?.points || 0, customer.unsubscribedAt ? 'Unsubscribed' : 'Active', '', '', '', '' ]];
+      (d.orders || []).forEach((order) => rows.push(['Order', order.placedAt || '', customer.name || '', customer.email || '', customer.phone || '', '', '', '', order.status || '', order.total || 0, (order.items || []).map((item) => `${item.qty}x ${item.name}`).join('; '), '', '']));
+      (d.messages || []).forEach((message) => rows.push(['Message', message.sentAt || message.createdAt || '', customer.name || '', customer.email || '', customer.phone || '', '', '', '', message.status || '', '', '', message.channel || '', message.error || '']));
+      const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
+      const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a'); link.href = url; link.download = `customer-${customer.name || id}.csv`; link.click(); URL.revokeObjectURL(url);
+    } catch (e) { fail(e); }
   }
   async function toggleEmailConsent(customer) {
-    setMsg('');
     try {
-      await api(`/customers/${customer._id}`, {
-        method: 'PATCH',
-        body: { consent: { email: !customer.consent?.email } },
-      });
+      await api(`/customers/${customer._id}`, { method: 'PATCH', body: { consent: { email: !customer.consent?.email } } });
+      setSheet({ ...customer, consent: { ...customer.consent, email: !customer.consent?.email } });
       load();
-    } catch (e) { setMsg(e.message); }
+    } catch (e) { fail(e); }
+  }
+  async function sendFollowup(e) {
+    e.preventDefault();
+    try {
+      const r = await api('/customers/send-followup', { method: 'POST', body: followup });
+      setSheet(null); say(`Sent ${r.sent}, failed ${r.failed}, skipped ${r.skipped} of ${r.eligible}`);
+    } catch (e) { fail(e); }
   }
 
-  async function sendFollowup(e) {
-    e.preventDefault(); setMsg('');
-    try {
-      const result = await api('/customers/send-followup', { method: 'POST', body: followup });
-      setMsg(`Follow-up complete: ${result.sent} sent, ${result.failed} failed, ${result.skipped} skipped, ${result.eligible} eligible`);
-      setShowFollowup(false);
-    } catch (e) { setMsg(e.message); }
-  }
+  const person = sheet && typeof sheet === 'object' ? sheet : null;
+  const label = (c) => c.name || c.phone || c.email || 'Guest';
+  const seen = (c) => (c.stats?.lastVisitAt ? new Date(c.stats.lastVisitAt).toLocaleDateString() : 'Never');
+  const error = msg.error && <p className="notice err">{msg.text}</p>;
 
   return (
     <>
-      <h2>Customers <span className="mute">({data.total})</span></h2>
-      <div className="card">
-        <form className="row" onSubmit={add}>
-          <input placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          <input placeholder="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-          <input placeholder="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-          <label><input type="checkbox" checked={f.consentEmail} onChange={(e) => setF({ ...f, consentEmail: e.target.checked })} /> agrees to emails</label>
-          <button>Add</button>
-        </form>
-        <div className="row">
-          <label className="mute">Import CSV (name,email,phone,birthday,consent_email,consent_sms,consent_whatsapp):</label>
-          <input type="file" accept=".csv,text/csv" onChange={importCsv} />
-        </div>
-        {msg && <p className={msg.startsWith('Imported') ? 'ok' : 'err'}>{msg}</p>}
-      </div>
-      <div className="card">
-        <div className="row">
-          <input placeholder="Search name, email, phone" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select value={segment} onChange={(e) => setSegment(e.target.value)}>
-            <option value="">All</option><option value="new">New (≤1 visit)</option><option value="loyal">Loyal (3+ visits)</option>
-            <option value="lapsed">Lapsed (30+ days)</option><option value="vip">VIP (500+ spend)</option>
-          </select>
-        </div>
-        <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 10 }}>
-          <button type="button" onClick={() => setShowFollowup((value) => !value)}>{showFollowup ? 'Close follow-up' : 'Send email follow-up'}</button>
-        </div>
+      <PageHead title="Customers" sub={`${data.total} in total`}>
+        <button className="ghost" onClick={() => setSheet('email')}><Icon name="mail" size={18} />Email</button>
+        <button onClick={() => setSheet('add')}><Icon name="plus" size={18} />Add</button>
+      </PageHead>
 
-        {showFollowup && (
-          <form className="card" onSubmit={sendFollowup}>
-            <div className="section-heading"><div><p className="eyebrow">Consent-based email</p><h3>Message all eligible customers</h3></div></div>
-            <div className="customer-fields">
-              <input placeholder="Email subject" value={followup.subject} onChange={(e) => setFollowup({ ...followup, subject: e.target.value })} required />
-              <textarea placeholder="Write your follow-up message" value={followup.text} onChange={(e) => setFollowup({ ...followup, text: e.target.value })} required />
-              <button>Send to consenting customers</button>
-            </div>
-          </form>
-        )}
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Visits</th><th>Spend</th><th>Loyalty points</th><th>Last visit</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {data.items.map((c) => (
-                <tr key={c._id}>
-                  <td>{c.name || '—'}</td><td>{c.email || '—'}</td><td>{c.phone || '—'}</td>
-                  <td>{c.stats?.visits}</td><td>{c.stats?.totalSpend?.toFixed(2)}</td><td><strong>{c.loyalty?.points || 0}</strong></td>
-                  <td>{c.stats?.lastVisitAt ? new Date(c.stats.lastVisitAt).toLocaleDateString() : '—'}</td>
-                  <td>{c.unsubscribedAt ? <span className="tag">unsubscribed</span> : <button type="button" className="ghost" onClick={() => toggleEmailConsent(c)}>{c.consent?.email ? 'Email consent: yes' : 'Email consent: no'}</button>}</td>
-                  <td><button className="ghost" onClick={() => exportData(c._id)}>Export</button> <button className="ghost" onClick={() => remove(c._id)}>Delete</button></td>
-                </tr>
-              ))}
-              {!data.items.length && <tr><td colSpan="9" className="mute">No customers yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
+      <div className="row"><div className="search"><Icon name="search" size={20} /><input type="search" placeholder="Search name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
+      <div className="chips" style={{ margin: '10px 0 12px' }}>
+        {[['', 'All'], ['new', 'New'], ['loyal', 'Regulars'], ['lapsed', 'Away 30+ days'], ['vip', 'VIP']].map(([value, text]) => (
+          <button key={text} className={segment === value ? 'active' : ''} onClick={() => setSegment(value)}>{text}</button>
+        ))}
       </div>
+
+      <section className="card">
+        <ul className="list">
+          {data.items.map((c) => (
+            <li key={c._id}>
+              <button className="item" onClick={() => setSheet(c)}>
+                <span className="avatar">{label(c).slice(0, 1)}</span>
+                <span className="item-main"><strong>{label(c)}</strong><small>{c.phone || c.email || 'No contact details'}</small></span>
+                <span className="item-end"><strong>{c.stats?.visits || 0} {c.stats?.visits === 1 ? 'visit' : 'visits'}</strong><small className="mute">{seen(c)}</small></span>
+                <Icon name="chevron" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {!data.items.length && <div className="empty-state">{q || segment ? 'Nobody matches this search.' : 'No customers yet. Add one, or print your counter QR so they can join.'}</div>}
+      </section>
+
+      <Sheet open={!!person} onClose={close} title={person ? label(person) : ''}>
+        {person && <>
+          {error}
+          <p className="mute">{[person.phone, person.email].filter(Boolean).join(' · ') || 'No contact details'}</p>
+          <div className="facts">
+            <div><b>{person.stats?.visits || 0}</b><span>Visits</span></div>
+            <div><b>{(person.stats?.totalSpend || 0).toFixed(0)}</b><span>Spent</span></div>
+            <div><b>{person.loyalty?.points || 0}</b><span>Points</span></div>
+          </div>
+          <p className="mute">Last visit: {seen(person)}</p>
+          {person.unsubscribedAt
+            ? <p className="notice">This customer unsubscribed from messages.</p>
+            : <label className="check"><input type="checkbox" checked={!!person.consent?.email} onChange={() => toggleEmailConsent(person)} />Agrees to emails</label>}
+          <div className="row split">
+            <button className="ghost" onClick={() => exportData(person._id)}>Export data</button>
+            <button className="ghost danger-button" onClick={() => remove(person._id)}>Delete</button>
+          </div>
+        </>}
+      </Sheet>
+
+      <Sheet open={sheet === 'add'} onClose={close} title="Add a customer">
+        {error}
+        <form className="form" onSubmit={add}>
+          <label>Name<input autoComplete="off" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+          <label>Phone<input type="tel" autoComplete="off" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+          <label>Email<input type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
+          <label className="check"><input type="checkbox" checked={f.consentEmail} onChange={(e) => setF({ ...f, consentEmail: e.target.checked })} />Agrees to emails</label>
+          <button className="big">Add customer</button>
+        </form>
+        <label>Or import a CSV file<input type="file" accept=".csv,text/csv" onChange={importCsv} /></label>
+        <p className="mute">Columns: name, email, phone, birthday, consent_email, consent_sms, consent_whatsapp</p>
+      </Sheet>
+
+      <Sheet open={sheet === 'email'} onClose={close} title="Email your customers">
+        {error}
+        <p className="mute">Goes only to people who agreed to emails.</p>
+        <form className="form" onSubmit={sendFollowup}>
+          <label>Subject<input value={followup.subject} onChange={(e) => setFollowup({ ...followup, subject: e.target.value })} required /></label>
+          <label>Message<textarea value={followup.text} onChange={(e) => setFollowup({ ...followup, text: e.target.value })} required /></label>
+          <button className="big">Send email</button>
+        </form>
+      </Sheet>
+
+      {!sheet && <Toast message={msg.text} error={msg.error} onClose={() => setMsg({})} />}
     </>
   );
 }

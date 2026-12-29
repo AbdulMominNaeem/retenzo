@@ -3,6 +3,7 @@ const MenuItem = require('../models/MenuItem');
 const Order = require('../models/Order');
 const Customer = require('../models/Customer');
 const { ingestOrder } = require('../services/ingest');
+const loyalty = require('../services/loyalty');
 
 router.get('/customers/lookup', async (req, res) => {
   const q = String(req.query.q || '').trim();
@@ -126,6 +127,7 @@ router.patch('/orders/:id/status', async (req, res) => {
   o.status = status;
   await o.save();
   if (status === 'cancelled') {
+    if (o.stamped && o.customerId) await loyalty.reverseStamp(req.restaurant, o.customerId, req.user._id);
     for (const line of o.items) {
       const m = await MenuItem.findById(line.menuItemId);
       if (m?.trackStock) await MenuItem.updateOne({ _id: m._id }, { $inc: { stock: line.qty || 1 } });

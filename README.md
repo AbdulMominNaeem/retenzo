@@ -90,11 +90,29 @@ Create your Chatwoot account at http://localhost:3001 and your n8n owner account
 	`VITE_CHATWOOT_WEBSITE_TOKEN=<your-token>`, then restart the Vite client. Visit http://localhost:5173 and use
 	the Chatwoot bubble; visitor messages and agent replies appear in that Website inbox. This widget is separate
 	from the WhatsApp inbox.
-5. To route WAHA WhatsApp conversations into Chatwoot, the Website inbox alone is not enough. Follow WAHA's
-	[Chatwoot integration guide](https://waha.devlike.pro/docs/integrations/chatwoot/) and import/configure its
-	n8n workflow template. From one Compose container to another, use `http://n8n:5678` for n8n and
-	`http://chatwoot:3000` for Chatwoot; `localhost` inside a container refers to that same container. WAHA's
-	Chatwoot workflow may require the PostgreSQL relation store described in that integration guide.
+5. To link WhatsApp, Chatwoot and n8n:
+	1. In Chatwoot create an **API** inbox. Its URL, `/app/accounts/<ACCOUNT_ID>/settings/inboxes/<INBOX_ID>`, gives
+	   `CHATWOOT_ACCOUNT_ID` and `CHATWOOT_INBOX_ID` for `server/.env`. Restart the API after editing.
+	2. Install the n8n workflow (after creating your n8n owner account):
+	   ```
+	   docker compose cp integrations/n8n/whatsapp-to-retenzo.json n8n:/tmp/retenzo.json
+	   docker compose exec n8n n8n import:workflow --input=/tmp/retenzo.json
+	   docker compose exec n8n n8n publish:workflow --id=retenzoWhatsApp1
+	   docker compose restart n8n
+	   ```
+	3. In Retenzo's **Integrations** page paste a Chatwoot administrator's access token, press **Connect**, and scan
+	   the QR code. This attaches WAHA's Chatwoot app, sets the inbox webhook and adds the WAHA-to-n8n webhook.
+
+	Compose runs WAHA with the GOWS engine (no browser). The WEBJS engine kept logging the account out while loading
+	chats. Changing engines needs a new QR scan.
+
+	**Auto-reply bot:** incoming WhatsApp messages get an instant reply (1 menu, 2 deals, 3 points, 4 talk to the team,
+	STOP unsubscribes), built from the restaurant's own data. It replies to anyone who messages the paired number.
+	Set `WHATSAPP_BOT=off` in `server/.env` and restart the API to disable it.
+
+	WAHA session names are case-sensitive: `Default` and `default` are different sessions. Compose sets
+	`SAFE_FETCH_ALLOW_PRIVATE_NETWORK` because Chatwoot otherwise refuses to call WAHA on the private Docker network;
+	remove it if you expose Chatwoot to untrusted users.
 
 ### Connect Retenzo automations to WAHA
 
@@ -163,3 +181,27 @@ Demo restaurant owners use:
 - `owner@suspended.demo` / `Suspended123!`
 
 The seed creates 4 restaurants, menu products, 40 customers, 96 orders, automations, message logs, staff users, and audit entries. Re-running the seed refreshes the demo accounts and tenant demo data.
+
+## Loyalty card
+
+Set up under **Loyalty** (owner): upload a logo, choose the reward, save the shop location, then print the counter poster.
+
+| Feature | How it works |
+| --- | --- |
+| Stamp card | One stamp per visit, from the counter scanner or a POS order (default 8 for a free reward, 60 minute gap). |
+| Digital card | Customer scans the counter QR (`/join/<slug>`), enters name and phone, gets `/card/<slug>/<token>`. No app. |
+| Staff scanner | **Scan card**: camera, card code or phone number. Shows the usual order, adds stamps, redeems rewards. |
+| Notifications | Web push. An automatic win-back goes out after 21 days away, at most once a week. |
+| Birthday | Bonus stamps added on the day (needs at least one visit first). |
+| Referral | Invite link on the card; the inviter gets a bonus stamp. |
+| Location reminder | Shown by the Apple/Google Wallet pass near the shop. A web page alone cannot do this. |
+| Dashboard | Who is coming back and who to win back first. |
+
+### What needs setting up to go live
+
+- **HTTPS on a public address**, and `BASE_URL` set to it. Phones block the camera and notifications on plain http (except `localhost`).
+- **iPhone notifications** work only after the customer adds the card to the Home Screen (iOS 16.4+).
+- **Apple Wallet:** an Apple Developer account, a Pass Type ID certificate and Apple's WWDR certificate, as PEM files (`APPLE_*` in `server/.env.example`).
+- **Google Wallet:** a Wallet issuer account with publishing access and a service account key (`GOOGLE_WALLET_*`). A logo is required. Google's documentation has warned that geofenced notifications are unavailable for many users, so test on a real Android phone.
+
+A customer who already has a card cannot reopen it just by typing their number; staff show them the QR from **Scan card**.

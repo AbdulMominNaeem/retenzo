@@ -8,6 +8,7 @@ const Customer = require('../models/Customer');
 const Order = require('../models/Order');
 const MessageLog = require('../models/MessageLog');
 const { runAsSystem } = require('../plugins/tenantScope');
+const { SERVICES, PLANS, has, planFor } = require('../services/plans');
 
 const counts = (Model, match = {}) => runAsSystem(() => Model.aggregate([{ $match: match }, { $group: { _id: '$restaurantId', n: { $sum: 1 } } }]));
 const slugify = (value) => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -107,6 +108,7 @@ router.patch('/users/:id', async (req, res) => {
   if (req.body?.password) {
     if (String(req.body.password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
     set.passwordHash = await bcrypt.hash(req.body.password, 12);
+    set.passwordChangedAt = new Date();
   }
   if (!Object.keys(set).length) return res.status(400).json({ error: 'Nothing to update' });
   try {
@@ -130,9 +132,18 @@ router.delete('/users/:id', async (req, res) => {
 
 // Only the Super Admin can switch channels or suspend accounts.
 router.patch('/restaurants/:id', async (req, res) => {
-  const { channels, status, mode, name, slug } = req.body || {};
+  const { channels, status, mode, name, slug, plan, services } = req.body || {};
   const set = {};
-  for (const ch of ['email', 'whatsapp', 'sms']) if (typeof channels?.[ch]?.enabled === 'boolean') set[`channels.${ch}.enabled`] = channels[ch].enabled;
+  // Choosing a plan sets its services; switching one by hand renames the plan to match.
+  if (PLANS[plan]) { set.plan = plan; for (const s of SERVICES) set[`services.${s}`] = PLANS[plan][s]; }
+  else if (SERVICES.some((s) => typeof services?.[s] === 'boolean')) {
+    const current = await Restaurant.findById(req.params.id).catch(() => null);
+    if (!current) return res.status(404).json({ error: 'Not found' });
+    const next = Object.fromEntries(SERVICES.map((s) => [s, typeof services[s] === 'boolean' ? services[s] : has(current, s)]));
+    for (const s of SERVICES) set[`services.${s}`] = next[s];
+    set.plan = planFor(next);
+  }
+  for (const ch of ['email', 'whatsapp', 'sms', 'push']) if (typeof channels?.[ch]?.enabled === 'boolean') set[`channels.${ch}.enabled`] = channels[ch].enabled;
   if (['active', 'suspended'].includes(status)) set.status = status;
   if (['builtin_pos', 'external_pos', 'automation_only'].includes(mode)) set.mode = mode;
   if (typeof name === 'string' && name.trim()) set.name = name.trim();

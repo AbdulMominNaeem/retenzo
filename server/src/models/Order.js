@@ -15,6 +15,7 @@ const orderSchema = new mongoose.Schema({
   paymentMethod: String,
   placedAt: { type: Date, default: Date.now },
   loyaltyEarned: { type: Number, default: 5, min: 0 },
+  stamped: { type: Boolean, default: false },
   loyaltyRedeemed: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });
 

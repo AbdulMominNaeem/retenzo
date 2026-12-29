@@ -1,9 +1,12 @@
+const { has } = require('./plans');
 const jwt = require('jsonwebtoken');
 const Automation = require('../models/Automation');
 const MessageLog = require('../models/MessageLog');
 const Customer = require('../models/Customer');
 const Restaurant = require('../models/Restaurant');
 const channels = require('../channels');
+const PushSubscription = require('../models/PushSubscription');
+const { birthdayRewards } = require('./loyalty');
 const { runWithTenant, runAsSystem } = require('../plugins/tenantScope');
 
 // dedupeKey makes scheduling idempotent: the same trigger can never queue the same message twice.
@@ -52,7 +55,7 @@ async function sweepTenant() {
 
 async function sweepAll() {
   const restaurants = await Restaurant.find({ status: 'active' });
-  for (const r of restaurants) await runWithTenant(r._id, sweepTenant).catch((e) => console.error('sweep', r._id, e.message));
+  for (const r of restaurants) await runWithTenant(r._id, async () => { if (has(r, 'automations')) await sweepTenant(); if (has(r, 'loyalty')) await birthdayRewards(r); }).catch((e) => console.error('sweep', r._id, e.message));
 }
 
 const render = (s, vars) => String(s || '').replace(/{{\s*(\w+)\s*}}/g, (_, k) => vars[k] ?? '');
@@ -68,21 +71,30 @@ async function deliver(log) {
   };
   if (!cust || !auto || !auto.active) return finish('skipped', 'not_found_or_inactive');
   if (rest.status !== 'active') return finish('skipped', 'restaurant_suspended');
+  // Reward notices belong to the stamp card; everything else is an automation.
+  if (!has(rest, /^reward:/.test(log.dedupeKey || '') ? 'loyalty' : 'automations')) return finish('skipped', 'service_off');
   if (!rest.channels?.[log.channel]?.enabled) return finish('skipped', 'channel_disabled');
   if (cust.unsubscribedAt) return finish('skipped', 'unsubscribed');
   if (!cust.consent?.[log.channel]) return finish('skipped', 'no_consent');
-  const to = log.channel === 'email' ? cust.email : cust.phone;
+  const to = log.channel === 'push'
+    ? (await PushSubscription.exists({ customerId: cust._id }) ? cust._id : null)
+    : log.channel === 'email' ? cust.email : cust.phone;
   if (!to) return finish('skipped', 'no_destination');
   const since = new Date(Date.now() - auto.capHours * 3600000);
-  if (await MessageLog.exists({ customerId: cust._id, status: 'sent', sentAt: { $gte: since } })) return finish('skipped', 'frequency_cap');
+  if (await MessageLog.exists({ customerId: cust._id, status: 'sent', sentAt: { $gte: since }, dedupeKey: { $not: /^reward:/ } })) return finish('skipped', 'frequency_cap');
 
-  const vars = { name: cust.name || 'there', restaurant: rest.name, visits: cust.stats.visits, spend: cust.stats.totalSpend.toFixed(2) };
+  const vars = {
+    name: cust.name || 'there', restaurant: rest.name, visits: cust.stats.visits, spend: cust.stats.totalSpend.toFixed(2),
+    reward: rest.loyalty?.reward, stamps: cust.card?.stamps || 0,
+    stamps_left: (rest.loyalty?.stampsRequired || 8) - (cust.card?.stamps || 0),
+  };
   const token = jwt.sign({ cid: String(cust._id), rid: String(rest._id), p: 'unsub' }, process.env.JWT_SECRET);
   try {
     await channels.send(log.channel, {
       to, fromName: rest.name,
       subject: render(auto.template.subject, vars), text: render(auto.template.body, vars),
       unsubscribeUrl: `${process.env.BASE_URL || 'http://localhost:4000'}/u/${token}`,
+      url: cust.card?.token ? `/card/${rest.slug}/${cust.card.token}` : '/',
     });
     await finish('sent');
   } catch (e) { await finish('failed', String(e.message).slice(0, 300)); }

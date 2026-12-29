@@ -1,104 +1,102 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
+import Retention from '../components/Retention.jsx';
+import { Icon, Loading, PageHead } from '../ui.jsx';
 
-function RevenueChart({ trend, money }) {
+const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
+
+function RevenueChart({ trend }) {
+  if (!trend.length) return <div className="empty-state">Sales will show here after your first order.</div>;
   const max = Math.max(...trend.map((row) => Number(row.revenue) || 0), 1);
-  const points = trend.map((row, index) => {
-    const x = trend.length === 1 ? 340 : (index / (trend.length - 1)) * 680;
-    const y = 170 - ((Number(row.revenue) || 0) / max) * 130;
-    return `${x},${y}`;
-  }).join(' ');
-  if (!trend.length) return <div className="chart-empty">No trend data in this period.</div>;
+  const slot = 600 / Math.max(trend.length, 7);
   return (
-    <div className="dashboard-chart">
-      <svg viewBox="0 0 680 180" role="img" aria-label="Daily revenue chart">
-        <defs><linearGradient id="dashboardFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#c79a68" stopOpacity=".38"/><stop offset="1" stopColor="#c79a68" stopOpacity="0"/></linearGradient></defs>
-        {[40,85,130,175].map((y) => <line key={y} x1="0" y1={y} x2="680" y2={y} stroke="#e9dfd1" strokeWidth="1" />)}
-        <polygon points={`0,180 ${points} 680,180`} fill="url(#dashboardFill)" />
-        <polyline points={points} fill="none" stroke="#a66f3d" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        {trend.map((row, index) => <circle key={row._id} cx={trend.length === 1 ? 340 : (index / (trend.length - 1)) * 680} cy={170 - ((Number(row.revenue) || 0) / max) * 130} r="4" fill="#fff" stroke="#a66f3d" strokeWidth="3"><title>{row._id}: {money(row.revenue)}</title></circle>)}
+    <div className="chart">
+      <svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="Revenue per day">
+        {trend.map((row, i) => {
+          const h = Math.max(4, ((Number(row.revenue) || 0) / max) * 170);
+          return <rect key={row._id} x={i * slot + slot * 0.15} y={180 - h} width={slot * 0.7} height={h} rx={Math.min(6, slot * 0.3)} fill="var(--accent)"><title>{row._id}: {money(row.revenue)}</title></rect>;
+        })}
       </svg>
+      <div className="chart-labels"><span>{trend[0]._id}</span>{trend.length > 1 && <span>{trend[trend.length - 1]._id}</span>}</div>
     </div>
   );
 }
 
-export default function Dashboard() {
+export default function Dashboard({ services }) {
+  const has = (service) => services?.[service] !== false;
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => { api('/dashboard').then(setD).catch((e) => setErr(e.message)); }, []);
-  if (err) return <p className="err">{err}</p>;
-  if (!d) return <p>Loading…</p>;
-  const stat = (v, l) => <div className="card stat"><b>{v}</b><span>{l}</span></div>;
-  const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
+  if (err) return <p className="notice err">{err}</p>;
+  if (!d) return <Loading />;
+  const stat = (v, l, extra = '') => <div className={`stat ${extra}`}><b>{v}</b><span>{l}</span></div>;
+  const quick = (to, label, icon) => <Link to={to}><Icon name={icon} />{label}</Link>;
   return (
     <>
-      <div className="page-heading">
-        <div><p className="eyebrow">{d.admin ? 'Platform overview' : 'Business overview'}</p><h2>{d.admin ? 'All restaurants' : 'Good to see you'}</h2></div>
-        <span className="date-pill">Last 30 days</span>
-      </div>
-      <div className="grid">
+      <PageHead title={d.admin ? 'All restaurants' : 'Good to see you'} sub="The last 30 days" />
+      <div className="stats">
+        {stat(money(d.revenue30d), 'Revenue', 'hero-stat')}
         {d.admin && stat(d.restaurants, 'Restaurants')}
         {d.admin && stat(d.users, 'Users')}
-        {stat(d.customers, d.admin ? 'Total customers' : 'Customers')}
-        {stat(`${d.repeatRate}%`, 'Repeat customers')}
         {stat(d.orders30d, 'Orders')}
-        {stat(money(d.revenue30d), 'Revenue')}
-        {stat(d.messages30d?.sent || 0, 'Messages sent')}
-        {stat((d.messages30d?.skipped || 0) + (d.messages30d?.failed || 0), 'Skipped / failed')}
-        {stat(money(d.averageOrderValue), 'Average order value')}
-        {stat(money(d.tax), 'Tax collected')}
-        {stat(money(d.discount), 'Discounts given')}
+        {stat(d.customers, 'Customers')}
+        {stat(`${d.repeatRate}%`, 'Come back again')}
+        {stat(money(d.averageOrderValue), 'Average order')}
       </div>
+      <div className="quick">
+        {d.admin ? quick('/dashboard/admin', 'Manage restaurants', 'store') : <>
+          {has('loyalty') && quick('/dashboard/scan', 'Scan a card', 'scan')}
+          {quick('/dashboard/customers', 'Customers', 'users')}
+          {has('automations') && quick('/dashboard/automations', 'Messages', 'bolt')}
+          {quick('/dashboard/orders', 'Orders', 'receipt')}
+        </>}
+      </div>
+
       {d.admin && (
-        <section className="card restaurant-performance">
-          <div className="section-heading"><div><p className="eyebrow">Restaurant performance</p><h3>Revenue and activity</h3></div></div>
-          <div className="table-wrap"><table>
-            <thead><tr><th>Restaurant</th><th>Status</th><th>Customers</th><th>Repeat</th><th>Orders (30d)</th><th>Revenue (30d)</th></tr></thead>
-            <tbody>{(d.restaurantRows || []).map((r) => (
-              <tr key={r.id}><td><strong>{r.name}</strong><br /><span className="mute">{r.slug}</span></td><td><span className={r.status === 'active' ? 'tag active-tag' : 'tag'}>{r.status}</span></td><td>{r.customers}</td><td>{r.repeatCustomers}</td><td>{r.orders30d}</td><td><strong>{money(r.revenue30d)}</strong></td></tr>
-            ))}{!(d.restaurantRows || []).length && <tr><td colSpan="6" className="mute">No restaurants found.</td></tr>}</tbody>
-          </table></div>
+        <section className="card">
+          <h3>Restaurant performance</h3>
+          <ul className="list">
+            {(d.restaurantRows || []).map((r) => (
+              <li key={r.id} className="item">
+                <span className="avatar">{r.name.slice(0, 1)}</span>
+                <span className="item-main"><strong>{r.name}</strong><small>{r.customers} customers · {r.orders30d} orders</small></span>
+                <span className="item-end"><strong>{money(r.revenue30d)}</strong>{r.status !== 'active' && <span className="tag bad">{r.status}</span>}</span>
+              </li>
+            ))}
+          </ul>
+          {!(d.restaurantRows || []).length && <div className="empty-state">No restaurants yet.</div>}
         </section>
       )}
+
       {!d.admin && (
         <>
+          <Retention />
           <section className="card">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Product performance</p>
-                <h3>Top-selling items</h3>
-              </div>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    <th>Quantity</th>
-                    <th>Revenue</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(d.topItems || []).map((item) => (
-                    <tr key={item.name}>
-                      <td><strong>{item.name}</strong></td>
-                      <td>{item.quantity}</td>
-                      <td>{money(item.revenue)}</td>
-                    </tr>
-                  ))}
-                  {!(d.topItems || []).length && <tr><td colSpan="3" className="mute">No sales in this period.</td></tr>}
-                </tbody>
-              </table>
-            </div>
+            <h3>Daily revenue</h3>
+            <RevenueChart trend={d.trend || []} />
           </section>
           <section className="card">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Sales trend</p>
-                <h3>Daily revenue</h3>
-              </div>
+            <h3>Best sellers</h3>
+            <ul className="list">
+              {(d.topItems || []).map((item, i) => (
+                <li key={item.name} className="item">
+                  <span className="avatar">{i + 1}</span>
+                  <span className="item-main"><strong>{item.name}</strong><small>{item.quantity} sold</small></span>
+                  <strong>{money(item.revenue)}</strong>
+                </li>
+              ))}
+            </ul>
+            {!(d.topItems || []).length && <div className="empty-state">No sales in this period.</div>}
+          </section>
+          <section className="card">
+            <h3>Messages and money</h3>
+            <div className="facts">
+              <div><b>{d.messages30d?.sent || 0}</b><span>Messages sent</span></div>
+              <div><b>{(d.messages30d?.skipped || 0) + (d.messages30d?.failed || 0)}</b><span>Skipped or failed</span></div>
+              <div><b>{money(d.discount)}</b><span>Discounts</span></div>
+              <div><b>{money(d.tax)}</b><span>Tax</span></div>
             </div>
-            <RevenueChart trend={d.trend || []} money={money} />
           </section>
         </>
       )}

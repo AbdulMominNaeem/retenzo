@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { has } = require('../services/plans');
 const Restaurant = require('../models/Restaurant');
 const { runWithTenant } = require('../plugins/tenantScope');
 
@@ -9,9 +10,11 @@ const sign = (user) =>
 async function requireAuth(req, res, next) {
   try {
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
-    const { sub } = jwt.verify(token, process.env.JWT_SECRET);
+    const { sub, iat } = jwt.verify(token, process.env.JWT_SECRET);
     req.user = await User.findById(sub);
-    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    // Tokens issued before the last password change no longer count.
+    const stale = req.user?.passwordChangedAt && iat < Math.floor(req.user.passwordChangedAt / 1000);
+    if (!req.user || stale) return res.status(401).json({ error: 'Unauthorized' });
     next();
   } catch {
     res.status(401).json({ error: 'Unauthorized' });
@@ -35,4 +38,7 @@ const requireRole = (...roles) => (req, res, next) =>
 const requireMode = (...modes) => (req, res, next) =>
   modes.includes(req.restaurant.mode) ? next() : res.status(409).json({ error: `Not available in ${req.restaurant.mode} mode` });
 
-module.exports = { sign, requireAuth, requireTenant, requireRole, requireMode };
+const requireService = (service) => (req, res, next) =>
+  has(req.restaurant, service) ? next() : res.status(403).json({ error: 'This service is not part of your plan' });
+
+module.exports = { sign, requireAuth, requireTenant, requireRole, requireMode, requireService };

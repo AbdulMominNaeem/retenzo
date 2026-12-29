@@ -4,8 +4,24 @@ const Restaurant = require('../models/Restaurant');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
 const { sign } = require('../middleware/auth');
+const rateLimit = require('express-rate-limit');
+const emailCode = require('../services/emailCode');
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+const codeLimit = rateLimit({ windowMs: 15 * 60_000, limit: 10 });
+
+router.post('/send-code', codeLimit, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address' });
+    if (!emailCode.required()) return res.json({ required: false });
+    if (await User.exists({ email })) return res.status(409).json({ error: 'Email in use' });
+    const result = await emailCode.send(email);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ required: true });
+  } catch (e) { next(e); }
+});
 
 router.post('/register-restaurant', async (req, res) => {
   const { restaurantName, email, password, mode } = req.body || {};
@@ -13,6 +29,8 @@ router.post('/register-restaurant', async (req, res) => {
     return res.status(400).json({ error: 'restaurantName, email and password (8+ chars) required' });
   }
   if (await User.exists({ email: email.toLowerCase() })) return res.status(409).json({ error: 'Email in use' });
+  const wrongCode = await emailCode.check(email.toLowerCase(), req.body.code);
+  if (wrongCode) return res.status(400).json({ error: wrongCode });
 
   const base = slugify(restaurantName);
   const slug = (await Restaurant.exists({ slug: base })) ? `${base}-${Date.now().toString(36)}` : base;
@@ -38,8 +56,8 @@ const { requireAuth } = require('../middleware/auth');
 router.get('/me', requireAuth, async (req, res) => {
   const restaurant = req.user.restaurantId ? await Restaurant.findById(req.user.restaurantId) : null;
   res.json({
-    user: { id: req.user._id, email: req.user.email, role: req.user.role },
-    restaurant: restaurant && { id: restaurant._id, name: restaurant.name, mode: restaurant.mode, channels: restaurant.channels, status: restaurant.status },
+    user: { id: req.user._id, email: req.user.email, role: req.user.role, name: req.user.name },
+    restaurant: restaurant && { id: restaurant._id, name: restaurant.name, mode: restaurant.mode, channels: restaurant.channels, status: restaurant.status, plan: restaurant.plan, services: restaurant.services },
   });
 });
 
@@ -51,6 +69,8 @@ router.post('/register-admin', async (req, res) => {
       return res.status(400).json({ error: 'email and password (10+ characters) required' });
     }
     if (await User.exists({ email })) return res.status(409).json({ error: 'Email in use' });
+    const wrongCode = await emailCode.check(email, req.body.code);
+    if (wrongCode) return res.status(400).json({ error: wrongCode });
 
     const user = await User.create({
       email,

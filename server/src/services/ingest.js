@@ -1,10 +1,16 @@
 // The single entry point for orders. Built-in POS, external POS webhooks, CSV and manual entry all end up here.
 const Customer = require('../models/Customer');
 const Order = require('../models/Order');
+const Restaurant = require('../models/Restaurant');
+const loyalty = require('./loyalty');
 const { onOrderCreated } = require('./automationEngine');
 
 const normEmail = (e) => (e ? String(e).trim().toLowerCase() : undefined);
 const normPhone = (p) => (p ? String(p).replace(/[^\d+]/g, '') || undefined : undefined);
+
+// The same phone typed with or without spaces. Country-code variants are not merged.
+const { loyaltyOn } = require('./plans');
+const findByPhone = (p) => (normPhone(p) ? Customer.findOne({ phone: { $in: [normPhone(p), String(p).trim()] } }) : null);
 
 // Must run inside a tenant context. Returns { customer, created }.
 async function findOrCreateCustomer(c = {}, source = 'manual') {
@@ -68,9 +74,13 @@ async function ingestOrder(payload, source, extra = {}) {
 
   if (cust) {
     const first = cust.stats.visits === 0;
+    // The counter scanner may already have counted this same visit.
+    const restaurant = await Restaurant.findById(order.restaurantId);
+    const counted = loyaltyOn(restaurant) && cust.card?.lastStampVia === 'scanner'
+      && Math.abs(when - cust.card.lastStampAt) < restaurant.loyalty.cooldownMinutes * 60000;
     await Customer.updateOne({ _id: cust._id }, {
       $inc: {
-        'stats.visits': 1,
+        'stats.visits': counted ? 0 : 1,
         'stats.totalSpend': total,
         'loyalty.points': (extra.loyaltyEarned ?? 5) - (extra.loyaltyRedeemed || 0),
         'loyalty.lifetimeEarned': extra.loyaltyEarned ?? 5,
@@ -79,9 +89,17 @@ async function ingestOrder(payload, source, extra = {}) {
       $min: { 'stats.firstVisitAt': when },
       $max: { 'stats.lastVisitAt': when },
     });
+    // Backfilled history (older than a day) never earns stamps.
+    if (loyaltyOn(restaurant) && !counted && Date.now() - when < 86400000) {
+      if (await loyalty.addStamps(restaurant, cust._id, { via: 'order', respectCooldown: true })) {
+        order.stamped = true;
+        await order.save();
+        await loyalty.applyReferral(restaurant, cust._id);
+      }
+    }
     await onOrderCreated(await Customer.findById(cust._id), first);
   }
   return { order, duplicate: false };
 }
 
-module.exports = { ingestOrder, findOrCreateCustomer };
+module.exports = { ingestOrder, findOrCreateCustomer, findByPhone, normPhone };
