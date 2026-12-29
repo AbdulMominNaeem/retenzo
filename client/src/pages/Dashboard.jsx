@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import Retention from '../components/Retention.jsx';
-import { Icon, Loading, PageHead } from '../ui.jsx';
+import { BrandMark, Icon, Loading } from '../ui.jsx';
 
 const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value || 0);
 
@@ -23,7 +23,8 @@ function RevenueChart({ trend }) {
   );
 }
 
-export default function Dashboard({ services }) {
+export default function Dashboard({ restaurant }) {
+  const services = restaurant?.services;
   const has = (service) => services?.[service] !== false;
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -34,7 +35,10 @@ export default function Dashboard({ services }) {
   const quick = (to, label, icon) => <Link to={to}><Icon name={icon} />{label}</Link>;
   return (
     <>
-      <PageHead title={d.admin ? 'All restaurants' : 'Good to see you'} sub="The last 30 days" />
+      <header className="welcome">
+        {!d.admin && <BrandMark restaurant={restaurant} />}
+        <div><h2>{d.admin ? 'All restaurants' : restaurant?.name}</h2><p className="mute">The last 30 days</p></div>
+      </header>
       <div className="stats">
         {stat(money(d.revenue30d), 'Revenue', 'hero-stat')}
         {d.admin && stat(d.restaurants, 'Restaurants')}

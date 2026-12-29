@@ -1,7 +1,7 @@
 // Navigation: bottom tabs on phones (Scan in the middle), sidebar on wide screens.
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Icon, Sheet } from '../ui.jsx';
+import { BrandMark, Icon, Sheet } from '../ui.jsx';
 
 export default function Shell({ user, restaurant, theme, onToggleTheme, onLogout, children }) {
   const [more, setMore] = useState(false);
@@ -44,9 +44,9 @@ export default function Shell({ user, restaurant, theme, onToggleTheme, onLogout
 
   return (
     <div className="app-shell">
-      <header className="topbar"><span className="brand-mark">R</span><strong>{restaurant?.name || 'Retenzo'}</strong><Link className="avatar" to="/dashboard/profile" aria-label="Your profile">{(user.name || user.email).slice(0, 1)}</Link></header>
+      <header className="topbar"><BrandMark restaurant={restaurant} /><strong>{restaurant?.name || 'Retenzo'}</strong><Link className="avatar" to="/dashboard/profile" aria-label="Your profile">{(user.name || user.email).slice(0, 1)}</Link></header>
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">R</span>Retenzo</div>
+        <div className="brand"><BrandMark restaurant={restaurant} /><span>{restaurant?.name || 'Retenzo'}</span></div>
         <nav className="menu-list" aria-label="Main">{[...tabs, ...extra].map(link)}</nav>
         <div className="menu-list">{who}{account}</div>
       </aside>

@@ -70,7 +70,7 @@ export default function App() {
             </>
           ) : (
             <>
-              <Route path="/dashboard" element={<Dashboard services={restaurant.services} />} />
+              <Route path="/dashboard" element={<Dashboard restaurant={restaurant} />} />
               <Route path="/dashboard/customers" element={<Customers />} />
               <Route path="/dashboard/pos" element={restaurant.mode === 'builtin_pos' ? <Pos /> : <Navigate to="/dashboard" replace />} />
               <Route path="/dashboard/automations" element={only('automations', <Automations restaurant={restaurant} owner={owner} />)} />
@@ -79,7 +79,7 @@ export default function App() {
               <Route path="/dashboard/orders" element={<Orders />} />
               <Route path="/dashboard/scan" element={only('loyalty', <Scanner />)} />
               {profile}
-              <Route path="/dashboard/loyalty" element={only('loyalty', <Loyalty />, owner)} />
+              <Route path="/dashboard/loyalty" element={only('loyalty', <Loyalty onChanged={load} />, owner)} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </>
           )}

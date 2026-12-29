@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://retenzo-sfex.vercel.app/api/:path*" },
+    { "source": "/u/:path*", "destination": "https://retenzo-sfex.vercel.app/u/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

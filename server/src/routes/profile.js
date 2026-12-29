@@ -63,12 +63,23 @@ router.post('/email', limit, wrap(async (req, res) => {
   res.json(view(req.user));
 }));
 
-// The name customers see. The web address stays, so printed posters keep working.
+// The name and logo staff and customers see. The web address stays, so printed posters keep working.
 router.patch('/restaurant', requireRole('owner'), wrap(async (req, res) => {
-  const name = clean(req.body?.name, 80);
-  if (!name) return res.status(400).json({ error: 'Restaurant name is required' });
-  await Restaurant.updateOne({ _id: req.user.restaurantId }, { $set: { name } });
-  res.json({ name });
+  const { logo } = req.body || {};
+  const update = {};
+  if (req.body?.name !== undefined) {
+    update.$set = { name: clean(req.body.name, 80) };
+    if (!update.$set.name) return res.status(400).json({ error: 'Restaurant name is required' });
+  }
+  if (logo === null) update.$unset = { logo: 1 };
+  else if (logo !== undefined) {
+    if (typeof logo !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 500_000) {
+      return res.status(400).json({ error: 'Logo must be a PNG under 350 KB' });
+    }
+    update.$set = { ...update.$set, logo };
+  }
+  await Restaurant.updateOne({ _id: req.user.restaurantId }, update);
+  res.status(204).end();
 }));
 
 module.exports = router;

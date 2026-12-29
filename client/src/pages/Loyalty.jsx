@@ -1,6 +1,7 @@
 // Owner setup: logo, reward, shop location and the counter QR poster.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { toLogo } from '../logo.js';
 import Qr from '../components/Qr.jsx';
 import StampGrid from '../components/StampGrid.jsx';
 import { Choice, Loading, PageHead, Stepper, Toast } from '../ui.jsx';
@@ -8,16 +9,7 @@ import '../card.css';
 
 const COLORS = ['#1f2a44', '#2c1b12', '#14513f', '#7a1f36', '#4a2a7a', '#0f4c81'];
 
-// Resizes any uploaded image to a small square PNG.
-async function toLogo(file) {
-  const image = await createImageBitmap(file);
-  const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 320 });
-  const scale = Math.min(320 / image.width, 320 / image.height);
-  canvas.getContext('2d').drawImage(image, (320 - image.width * scale) / 2, (320 - image.height * scale) / 2, image.width * scale, image.height * scale);
-  return canvas.toDataURL('image/png');
-}
-
-export default function Loyalty() {
+export default function Loyalty({ onChanged }) {
   const [s, setS] = useState(null);
   const [msg, setMsg] = useState({});
   const fail = (text) => setMsg({ text, error: true });
@@ -39,6 +31,7 @@ export default function Loyalty() {
         loyalty: { ...s.loyalty, utcOffsetMinutes: -new Date().getTimezoneOffset() }, location: s.location, logo: s.logo,
       } });
       setMsg({ text: 'Saved' });
+      onChanged?.(); // the header shows the new logo straight away
     } catch (e) { fail(e.message); }
   }
   const locate = () => navigator.geolocation.getCurrentPosition(

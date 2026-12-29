@@ -54,10 +54,10 @@ router.post('/login', async (req, res) => {
 
 const { requireAuth } = require('../middleware/auth');
 router.get('/me', requireAuth, async (req, res) => {
-  const restaurant = req.user.restaurantId ? await Restaurant.findById(req.user.restaurantId) : null;
+  const restaurant = req.user.restaurantId ? await Restaurant.findById(req.user.restaurantId).select('+logo') : null;
   res.json({
     user: { id: req.user._id, email: req.user.email, role: req.user.role, name: req.user.name },
-    restaurant: restaurant && { id: restaurant._id, name: restaurant.name, mode: restaurant.mode, channels: restaurant.channels, status: restaurant.status, plan: restaurant.plan, services: restaurant.services },
+    restaurant: restaurant && { id: restaurant._id, name: restaurant.name, logo: restaurant.logo || null, mode: restaurant.mode, channels: restaurant.channels, status: restaurant.status, plan: restaurant.plan, services: restaurant.services },
   });
 });
 

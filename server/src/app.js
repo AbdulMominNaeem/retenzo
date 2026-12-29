@@ -7,6 +7,7 @@ const { requireAuth, requireTenant, requireRole, requireMode, requireService } =
 const { runWithTenant } = require('./plugins/tenantScope');
 const Customer = require('./models/Customer');
 const path = require('node:path');
+const mongoose = require('mongoose');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -16,6 +17,22 @@ app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody =
 app.use(express.text({ type: 'text/csv', limit: '5mb' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
+
+// Serverless hosts (Vercel) load this app without server.js, so connect on the first request.
+let connecting;
+app.use(['/api', '/u'], async (_req, res, next) => {
+  const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
+  if (mongoose.connection.readyState === 1 || !uri) return next();
+  try {
+    connecting ||= mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
+    await connecting;
+    next();
+  } catch (e) {
+    connecting = undefined;
+    console.error('Database connection failed:', e.message);
+    res.status(503).json({ error: 'The database is not reachable' });
+  }
+});
 
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 300 }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, limit: 50 }), require('./routes/auth'));

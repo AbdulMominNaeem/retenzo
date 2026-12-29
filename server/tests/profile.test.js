@@ -18,7 +18,7 @@ test('people edit their own account; a password change signs out old sessions', 
   const reg = await request(app).post('/api/auth/register-restaurant').send({ restaurantName: 'Prof Cafe', email: 'p@x.com', password: 'password123' });
   const owner = as(reg.body.token);
   expect((await owner('patch', '/api/profile', { name: 'Mo', phone: '123', role: 'superadmin' })).body).toEqual({ email: 'p@x.com', role: 'owner', name: 'Mo', phone: '123' });
-  expect((await owner('patch', '/api/profile/restaurant', { name: 'New Name' })).status).toBe(200);
+  expect((await owner('patch', '/api/profile/restaurant', { name: 'New Name' })).status).toBe(204);
   expect((await owner('post', '/api/profile/email', { email: 'q@x.com', current: 'wrong' })).status).toBe(400);
   expect((await owner('post', '/api/profile/email', { email: 'q@x.com', current: 'password123' })).body.email).toBe('q@x.com');
 

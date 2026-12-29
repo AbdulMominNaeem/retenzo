@@ -94,3 +94,10 @@ export function Stepper({ label, value, onChange, min = 0, max = 999, step = 1 }
     </div>
   );
 }
+
+// The restaurant's logo, or the Retenzo mark for accounts without one.
+export function BrandMark({ restaurant }) {
+  return restaurant?.logo
+    ? <img className="brand-mark logo" src={restaurant.logo} alt="" />
+    : <span className="brand-mark">{(restaurant?.name || 'Retenzo').slice(0, 1).toUpperCase()}</span>;
+}

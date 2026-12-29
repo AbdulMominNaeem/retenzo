@@ -262,3 +262,15 @@ a.account { color: var(--ink); text-decoration: none; }
 a.item.plain-link { color: var(--ink); text-decoration: none; }
 .topbar a.avatar { width: 38px; height: 38px; text-decoration: none; }
 .card.guest .item-main { flex: 1; }
+img.brand-mark.logo { object-fit: contain; background: #fff; border: 1px solid var(--line); }
+.welcome { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.welcome .brand-mark { width: 56px; height: 56px; border-radius: 16px; font-size: 24px; }
+.welcome p { margin: 2px 0 0; }
+.welcome h2, .sidebar .brand span:last-child { overflow-wrap: anywhere; }
+.upload { cursor: pointer; }
+.upload input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.upload .brand-mark { width: 42px; height: 42px; }
+.upload { position: relative; }
+/* Long names and emails shorten instead of widening the page */
+.item-main { grid-template-columns: minmax(0, 1fr); }
+.item-main h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

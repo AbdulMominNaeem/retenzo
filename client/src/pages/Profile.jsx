@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, setToken } from '../api';
-import { Icon, Loading, PageHead, Sheet, Toast } from '../ui.jsx';
+import { toLogo } from '../logo.js';
+import { BrandMark, Icon, Loading, PageHead, Sheet, Toast } from '../ui.jsx';
 
 const titles = { superadmin: 'Super Admin', owner: 'Owner', staff: 'Staff' };
 
@@ -40,6 +41,15 @@ export default function Profile({ restaurant, theme, onToggleTheme, onLogout, on
   }, 'Email changed');
   const saveRestaurant = submit(async () => { await api('/profile/restaurant', { method: 'PATCH', body: f }); onChanged(); }, 'Saved');
   const addStaff = submit(async () => { await api('/staff', { method: 'POST', body: f }); loadTeam(); }, 'Staff member added');
+  async function pickLogo(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    run(async () => {
+      const logo = await toLogo(file).catch(() => { throw new Error('That file is not an image.'); });
+      await api('/profile/restaurant', { method: 'PATCH', body: { logo } });
+      onChanged();
+    }, 'Logo updated');
+  }
   function resetPassword(u) {
     const password = prompt(`New password for ${u.email} (8+ characters)`);
     if (password) run(() => api(`/staff/${u._id}/password`, { method: 'POST', body: { password } }), 'Password changed');
@@ -84,6 +94,9 @@ export default function Profile({ restaurant, theme, onToggleTheme, onLogout, on
             <div className="section-heading"><h3>Your restaurant</h3><span className="tag">{restaurant?.plan || 'pro'} plan</span></div>
             <ul className="list">
               {row('store', 'Restaurant name', restaurant?.name, open('restaurant', { name: restaurant?.name }))}
+              <li>
+                <label className="item upload"><BrandMark restaurant={restaurant} /><span className="item-main"><strong>{restaurant?.logo ? 'Change logo' : 'Add your logo'}</strong><small>Shown to your staff and customers</small></span><Icon name="chevron" size={18} /><input type="file" accept="image/*" onChange={pickLogo} /></label>
+              </li>
               {has('loyalty') && go('/dashboard/loyalty', 'heart', 'Loyalty card and counter poster')}
               {has('integrations') && go('/dashboard/integrations', 'link', 'WhatsApp and integrations')}
               {has('automations') && go('/dashboard/automations', 'bolt', 'Automatic messages')}
