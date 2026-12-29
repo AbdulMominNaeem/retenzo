@@ -9,16 +9,16 @@ const STEP = { preparing: 'Start preparing', ready: 'Mark ready', completed: 'Ma
 const html = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const itemList = (order) => (order.items || []).map((i) => `${i.qty}× ${i.name}`).join(', ');
 
-function receipt(o) {
+function receipt(o, business) {
   const w = window.open('', '_blank', 'width=320,height=480');
   if (!w) return alert('Allow pop-ups to print the receipt.');
-  w.document.write(`<pre style="font:13px monospace">ORDER ${html(o.code || o._id)}\n${new Date(o.placedAt).toLocaleString()}\n--------------------\n${(o.items || []).map((i) => `${i.qty} x ${html(i.name)}  ${money(i.qty * i.price)}`).join('\n')}\n--------------------\nTOTAL ${money(o.total)}\nPaid: ${html(o.paymentMethod || '')}</pre>`);
+  w.document.write(`<pre style="font:13px monospace">${business ? `${html(business)}\n` : ''}ORDER ${html(o.code || o._id)}\n${new Date(o.placedAt).toLocaleString()}\n--------------------\n${(o.items || []).map((i) => `${i.qty} x ${html(i.name)}  ${money(i.qty * i.price)}`).join('\n')}\n--------------------\nTOTAL ${money(o.total)}\nPaid: ${html(o.paymentMethod || '')}\n--------------------\nPowered by Retenzo</pre>`);
   w.print();
 }
 
 const sources = { builtin_pos: 'Retenzo POS', external_pos: 'External POS', manual: 'Manual', import: 'Import' };
 
-export default function Orders() {
+export default function Orders({ restaurant }) {
   const [data, setData] = useState({ items: [], total: 0 });
   const [summary, setSummary] = useState({ statusRows: [], sourceRows: [], recent: [] });
   const [q, setQ] = useState('');
@@ -80,7 +80,7 @@ export default function Orders() {
                 <div className="item-actions">
                   <button disabled={busy === order._id} onClick={() => move(order, NEXT[order.status])}>{STEP[NEXT[order.status]]}</button>
                   <button className="ghost danger-button" disabled={busy === order._id} onClick={() => move(order, 'cancelled')}>Cancel</button>
-                  <button className="ghost" onClick={() => receipt(order)}>Receipt</button>
+                  <button className="ghost" onClick={() => receipt(order, restaurant?.name)}>Receipt</button>
                 </div>
               </li>
             ))}
@@ -126,7 +126,7 @@ export default function Orders() {
             <div><b>{selected.loyaltyEarned || 0}</b><span>Points earned</span></div>
             <div><b>{selected.loyaltyRedeemed || 0}</b><span>Points used</span></div>
           </div>
-          <button type="button" className="ghost" onClick={() => receipt(selected)}>Print receipt</button>
+          <button type="button" className="ghost" onClick={() => receipt(selected, restaurant?.name)}>Print receipt</button>
         </>}
       </Sheet>
     </>

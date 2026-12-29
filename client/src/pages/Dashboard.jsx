@@ -104,6 +104,8 @@ export default function Dashboard({ restaurant }) {
           </section>
         </>
       )}
+
+      <p className="mute powered">Powered by <strong>Retenzo</strong></p>
     </>
   );
 }

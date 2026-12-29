@@ -79,7 +79,7 @@ export default function App() {
               <Route path="/dashboard/logs" element={only('automations', <Logs owner={owner} />)} />
               <Route path="/dashboard/integrations" element={only('integrations', <Integrations restaurant={restaurant} />, owner)} />
               <Route path="/dashboard/deals" element={only('deals', <Deals owner={owner} />, owner)} />
-              <Route path="/dashboard/orders" element={<Orders />} />
+              <Route path="/dashboard/orders" element={<Orders restaurant={restaurant} />} />
               <Route path="/dashboard/billing" element={owner ? <Billing onChanged={load} /> : <Navigate to="/dashboard" replace />} />
               <Route path="/dashboard/scan" element={only('loyalty', <Scanner />)} />
               {profile}
