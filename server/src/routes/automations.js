@@ -3,6 +3,7 @@ const Automation = require('../models/Automation');
 const MessageLog = require('../models/MessageLog');
 const { requireRole } = require('../middleware/auth');
 const { runAutomationNow } = require('../services/automationEngine');
+const { withSources } = require('../services/logSource');
 
 const pick = (b = {}) => ({ name: b.name, trigger: b.trigger, channel: b.channel, delayMinutes: b.delayMinutes, capHours: b.capHours, template: b.template, active: b.active });
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -39,7 +40,8 @@ router.get('/', async (_req, res) => res.json(await Automation.find().sort({ cre
 
 router.get('/logs', async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 500);
-  res.json(await MessageLog.find(req.query.status ? { status: req.query.status } : {}).sort({ createdAt: -1 }).limit(limit).populate('customerId', 'name email phone'));
+  const logs = await MessageLog.find(req.query.status ? { status: req.query.status } : {}).sort({ createdAt: -1 }).limit(limit).populate('customerId', 'name email phone').lean();
+  res.json(await withSources(logs));
 });
 
 router.patch('/:id/active', requireRole('owner'), async (req, res) => {
