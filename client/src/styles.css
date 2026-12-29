@@ -120,6 +120,9 @@ button.item { justify-content: flex-start; background: transparent; color: var(-
 .chips + .card { margin-top: 10px; }
 .menu-list .powered { margin: 10px 0 0; text-align: center; }
 .powered { margin: 0 0 8px; font-size: 13px; }
+.order-card { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.order-card p { margin: 0; }
+.invite-link { font-size: 12px; overflow-wrap: anywhere; user-select: all; }
 .item-end { display: grid; justify-items: end; gap: 4px; flex: none; }
 .item-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px; }
 .item-actions button { min-height: 40px; padding: 6px 14px; font-size: 14px; }

@@ -54,7 +54,7 @@ router.put('/settings', requireRole('owner'), wrap(async (req, res) => {
   const r = await Restaurant.findById(req.restaurant._id).select('+logo');
   if (typeof l.enabled === 'boolean') r.loyalty.enabled = l.enabled;
   for (const k of NUMBERS) if (l[k] !== undefined && l[k] !== '') r.loyalty[k] = Math.round(Number(l[k]));
-  for (const k of ['reward', 'color', 'referralOn']) if (l[k]) r.loyalty[k] = l[k];
+  for (const k of ['reward', 'color']) if (l[k]) r.loyalty[k] = l[k];
   for (const k of ['lat', 'lng']) if (location[k] !== undefined) r.location[k] = location[k] === '' || location[k] === null ? undefined : Number(location[k]);
   if (location.radiusM) r.location.radiusM = Number(location.radiusM);
   if (typeof location.message === 'string') r.location.message = location.message;

@@ -101,6 +101,7 @@ export function Card() {
   const [msg, setMsg] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [details, setDetails] = useState(null);
+  const [inviting, setInviting] = useState(false);
   const [remind, setRemind] = useState(() => localStorage.getItem(nearbyKey(slug)) === '1');
   const path = `/public/${slug}/card/${token}`;
 
@@ -180,12 +181,13 @@ export function Card() {
     catch (e) { setDetails(null); setMsg(e.message); }
   }
 
-  async function invite() {
-    const url = `${window.location.origin}/join/${slug}?ref=${card.code}`;
+  const inviteUrl = `${window.location.origin}/join/${slug}?ref=${card.code}`;
+  const canShare = !!navigator.share || !!navigator.clipboard;
+  async function share() {
     try {
-      if (navigator.share) await navigator.share({ title: shop.name, text: `Join me at ${shop.name}`, url });
-      else { await navigator.clipboard.writeText(url); setMsg('Invite link copied.'); }
-    } catch (e) { if (e.name !== 'AbortError') setMsg(url); }
+      if (navigator.share) await navigator.share({ title: shop.name, text: `Join me at ${shop.name}`, url: inviteUrl });
+      else { await navigator.clipboard.writeText(inviteUrl); setInviting(false); setMsg('Invite link copied.'); }
+    } catch { /* closed the share menu; the QR and link are still on screen */ }
   }
 
   const left = shop.stampsRequired - card.stamps;
@@ -212,10 +214,18 @@ export function Card() {
           ? <button className="lc-button" onClick={() => { saveRemind(false); setMsg('Nearby reminders are off.'); }}>Stop nearby reminders</button>
           : <button className="lc-button" onClick={enableNearby}>Remind me when I’m nearby</button>)}
         {card.nearbyEnabled && remind && subscribed && <p className="lc-hint">Works while your card is open. Your location is checked, not saved.</p>}
-        {shop.referralBonus > 0 && <button className="lc-button" onClick={invite}><Icon name="users" size={20} />Invite a friend · +{shop.referralBonus} stamp</button>}
+        {shop.referralBonus > 0 && <button className="lc-button" onClick={() => setInviting(true)}><Icon name="users" size={20} />Invite a friend · +{shop.referralBonus} stamp</button>}
         <button className="lc-button" onClick={() => setDetails({ name: card.name || '', whatsapp: card.whatsapp, emailOffers: card.emailOffers, email: '', birthday: '' })}>{card.hasEmail ? 'My details' : 'Add your email'}</button>
         <p className="lc-hint">Keep this card handy: open your browser menu and choose “Add to Home Screen”.{!pushSupported && ' On iPhone, do that first to get notifications.'}</p>
       </section>
+      <Sheet open={inviting} onClose={() => setInviting(false)} title="Invite a friend">
+        <div className="order-card">
+          <Qr value={inviteUrl} />
+          <p>Your friend scans this and joins.<br /><span className="mute">You get +{shop.referralBonus} stamp when they order for the first time.</span></p>
+          <p className="mute invite-link">{inviteUrl}</p>
+        </div>
+        {canShare && <button type="button" className="big wide" onClick={share}>{navigator.share ? 'Share the link' : 'Copy the link'}</button>}
+      </Sheet>
       <Sheet open={!!details} onClose={() => setDetails(null)} title="My details">
         {details && (
           <form className="form" onSubmit={saveDetails}>

@@ -26,7 +26,6 @@ const restaurantSchema = new mongoose.Schema({
     inactiveDays: { type: Number, default: 21, min: 1 },
     birthdayBonus: { type: Number, default: 2, min: 0, max: 10 },
     referralBonus: { type: Number, default: 1, min: 0, max: 10 },
-    referralOn: { type: String, enum: ['join', 'first_visit'], default: 'join' },
     utcOffsetMinutes: { type: Number, default: 0, min: -720, max: 840 },
     color: { type: String, default: '#1f2a44', match: /^#[0-9a-fA-F]{6}$/ },
   },

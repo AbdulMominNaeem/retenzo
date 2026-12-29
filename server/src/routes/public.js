@@ -82,7 +82,6 @@ router.post('/:slug/join', joinLimit, wrap(async (req, res) => {
     const referrer = await Customer.findOne({ 'card.code': ref });
     if (referrer) {
       await Customer.updateOne({ _id: customer._id }, { $set: { 'card.referredBy': referrer._id } });
-      if (req.restaurant.loyalty.referralOn === 'join') await loyalty.applyReferral(req.restaurant, customer._id);
     }
   }
   // They ticked WhatsApp, so put the link in their chat where they can find it again.

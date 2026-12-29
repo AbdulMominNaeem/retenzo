@@ -5,6 +5,19 @@ const Customer = require('../models/Customer');
 const { ingestOrder } = require('../services/ingest');
 const loyalty = require('../services/loyalty');
 const { syncPoints } = require('../services/points');
+const { loyaltyOn } = require('../services/plans');
+
+// What the till shows once an order is placed: this customer's card, or the QR to get one.
+async function cardFor(restaurant, customerId) {
+  if (!loyaltyOn(restaurant) || !restaurant.loyalty?.enabled) return null;
+  if (!customerId) return { joinPath: `/join/${restaurant.slug}` };
+  const c = await loyalty.issueCard(customerId);
+  if (!c?.card?.token) return null;
+  return {
+    path: `/card/${restaurant.slug}/${c.card.token}`,
+    stamps: c.card.stamps || 0, required: restaurant.loyalty.stampsRequired, rewards: c.card.rewards || 0,
+  };
+}
 
 router.get('/customers/lookup', async (req, res) => {
   const q = String(req.query.q || '').trim();
@@ -116,7 +129,9 @@ router.post('/orders', async (req, res) => {
     const m = await MenuItem.findById(line.menuItemId);
     if (m?.trackStock) await MenuItem.updateOne({ _id: m._id }, { $inc: { stock: -line.qty } });
   }
-  res.status(201).json(order);
+  // The order is already saved, so a card problem must not make the till think it failed.
+  const card = await cardFor(req.restaurant, order.customerId).catch((e) => { console.error('order card', e.message); return null; });
+  res.status(201).json({ ...order.toJSON(), card });
 });
 
 const FLOW = { open: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['completed', 'cancelled'] };

@@ -93,7 +93,7 @@ async function notify(restaurant, customer, key, subject, text) {
   await log.save();
 }
 
-// Pays the referrer once, when the friend joins or makes a first visit (restaurant setting).
+// Pays the referrer once, on the friend's first order or counter stamp. Joining alone earns nothing.
 async function applyReferral(restaurant, friendId) {
   const bonus = restaurant.loyalty.referralBonus;
   if (!bonus) return;
@@ -102,7 +102,7 @@ async function applyReferral(restaurant, friendId) {
     { $set: { 'card.referralRewarded': true } }, { new: true });
   if (!friend) return;
   const referrer = await addStamps(restaurant, friend.card.referredBy, { n: bonus, via: 'referral' });
-  if (referrer) await notify(restaurant, referrer, `referral:${friend._id}`, restaurant.name, `${friend.name || 'Your friend'} joined. You earned ${bonus} bonus stamp(s).`);
+  if (referrer) await notify(restaurant, referrer, `referral:${friend._id}`, restaurant.name, `${friend.name || 'Your friend'} made their first visit. You earned ${bonus} bonus stamp(s).`);
 }
 
 // Adds birthday stamps once a year, using the shop's local date. Needs one real visit first.

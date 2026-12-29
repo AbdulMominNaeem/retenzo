@@ -64,3 +64,12 @@ test('POS orders earn points that show in the customer list, and cancelling take
   expect((await log())[1]).toMatchObject({ cancelled: true, earned: 0, balance: 0 });
 });
 
+test('a confirmed order comes with the loyalty card to show, or the QR to get one', async () => {
+  const item = (await staff('get', '/api/menu')).body[0];
+  const place = async (customer) => (await staff('post', '/api/pos/orders', { items: [{ menuItemId: item._id, qty: 1 }], customer })).body.card;
+  expect(await place({ phone: '03006667777' })).toBeNull(); // the stamp card is off
+  await owner('put', '/api/loyalty/settings', { loyalty: { enabled: true } });
+  expect(await place({ email: 'card@guest.com' })).toMatchObject({ path: expect.stringMatching(/^\/card\/[^/]+\/.{20,}$/), stamps: 1 });
+  expect(await place()).toEqual({ joinPath: expect.stringMatching(/^\/join\//) });
+});
+

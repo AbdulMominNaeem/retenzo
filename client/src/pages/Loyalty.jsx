@@ -93,8 +93,7 @@ export default function Loyalty({ onChanged }) {
           <summary><h3>Bonuses and rules</h3></summary>
           <div className="form">
             {number('birthdayBonus', 'Birthday bonus stamps', 0, 10)}
-            {number('referralBonus', 'Referral bonus stamps', 0, 10)}
-            <Choice label="Pay the referral bonus" value={s.loyalty.referralOn} onChange={(referralOn) => setS({ ...s, loyalty: { ...s.loyalty, referralOn } })} options={[['join', 'When the friend joins'], ['first_visit', 'On their first visit']]} />
+            {number('referralBonus', 'Stamps for inviting a friend (on their first order)', 0, 10)}
             {number('cooldownMinutes', 'Minutes between stamps', 0, 1440, 15)}
             {number('inactiveDays', 'Win back after (days)', 1, 180, 7)}
           </div>

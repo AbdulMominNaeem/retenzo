@@ -102,10 +102,22 @@ test('the scanner knows the usual order', async () => {
 
 test('referral pays the friend\'s inviter once, and only for new customers', async () => {
   const me = (await scan(`RZ:${shoaib}`)).body;
+  const before = (await card(shoaib)).stamps;
   await join({ name: 'Zain', phone: '03220000000', ref: me.code });
-  expect((await card(shoaib)).stamps).toBe(1);
+  expect((await card(shoaib)).stamps).toBe(before); // joining alone earns nothing
+
+  const [item] = (await api().get('/api/menu').set(auth())).body;
+  const order = (phone) => api().post('/api/pos/orders').set(auth()).send({ items: [{ menuItemId: item._id, qty: 1 }], customer: { phone } });
+  expect((await order('03220000000')).status).toBe(201);
+  expect((await card(shoaib)).stamps).toBe(before + 1);
+  await order('03220000000');
+  expect((await card(shoaib)).stamps).toBe(before + 1); // only the first one
+
   await join({ name: 'Old', phone: '03110000000', ref: me.code }); // already a customer
-  expect((await card(shoaib)).stamps).toBe(1);
+  await order('03110000000');
+  expect((await card(shoaib)).stamps).toBe(before + 1);
+  // The friend's orders must not count as a returning customer in the retention test below.
+  await inShop(() => Customer.updateOne({ phone: '03220000000' }, { $set: { 'stats.visits': 0 }, $unset: { 'stats.lastVisitAt': 1 } }));
 });
 
 test('birthday stamps are added once, using the shop date', async () => {

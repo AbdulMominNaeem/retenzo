@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import BarcodeCamera from '../components/BarcodeCamera.jsx';
+import Qr from '../components/Qr.jsx';
 import { toPhoto } from '../logo.js';
 import { money } from '../money.js';
 import { Icon, PageHead, Sheet, Toast } from '../ui.jsx';
@@ -32,6 +33,7 @@ export default function Pos({ owner }) {
   const [redeemPoints, setRedeemPoints] = useState('');
   const [sheet, setSheet] = useState(null); // 'cart' | 'item' | 'manage' | 'scan'
   const [scanningItem, setScanningItem] = useState(false);
+  const [placed, setPlaced] = useState(null); // the order just confirmed, with its card QR
   const searchRef = useRef(null);
   const say = (text) => setMsg({ text });
   const fail = (e) => setMsg({ text: e.message, error: true });
@@ -95,7 +97,8 @@ export default function Pos({ owner }) {
         redeemPoints: Number(redeemPoints) || 0,
         customer: hasCust ? { name: cust.name, email: cust.email, phone: cust.phone, consent: { email: cust.consentEmail } } : undefined,
       } });
-      setSheet(null); say(`Order ${o.code} placed: ${money(o.total)} paid by ${pay}`);
+      if (o.card) { setPlaced({ ...o, paid: pay }); setSheet('done'); }
+      else { setSheet(null); say(`Order ${o.code} placed: ${money(o.total)} paid by ${pay}`); }
       setCart({}); setCust({ name: '', email: '', phone: '', consentEmail: false }); setFound([]); setPercent(0); setRedeemPoints(''); loadMenu();
     } catch (e) { fail(e); }
   }
@@ -237,6 +240,19 @@ export default function Pos({ owner }) {
       <Sheet open={sheet === 'cart'} onClose={() => setSheet(null)} title="Current order">
         {msg.error && <p className="notice err">{msg.text}</p>}
         {checkoutBody}
+      </Sheet>
+
+      <Sheet open={sheet === 'done'} onClose={() => setSheet(null)} title={placed ? `Order ${placed.code} placed` : ''}>
+        {placed?.card && (
+          <div className="order-card">
+            <p><strong>{money(placed.total)}</strong> paid by {placed.paid}</p>
+            <Qr value={window.location.origin + (placed.card.path || placed.card.joinPath)} />
+            {placed.card.path
+              ? <p>Customer scans to open their loyalty card<br /><span className="mute">{placed.card.stamps} / {placed.card.required} stamps{placed.card.rewards > 0 && ` · ${placed.card.rewards} reward ready`}</span></p>
+              : <p>Customer scans to get a loyalty card<br /><span className="mute">Add their phone or email before charging to count the order.</span></p>}
+          </div>
+        )}
+        <button className="big wide" onClick={() => setSheet(null)}>Next order</button>
       </Sheet>
 
       <Sheet open={sheet === 'scan'} onClose={() => setSheet(null)} title="Scan barcode">
