@@ -71,7 +71,7 @@ export default function Scanner() {
     } finally { setBusy(false); }
   }
 
-  const name = c && (c.name || c.phone || 'Guest');
+  const name = c && (c.name || c.phone || c.email || 'Guest');
 
   return (
     <div className="narrow">
@@ -86,7 +86,7 @@ export default function Scanner() {
             : <button className="scan-start" onClick={() => setCamera(true)}><Icon name="scan" size={48} />Scan QR with camera</button>}
           <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Add the stamp as soon as I scan</label>
           <form className="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) lookup(code.trim()); }}>
-            <div className="search"><Icon name="search" size={20} /><input enterKeyHint="search" autoComplete="off" placeholder="Card code or phone number" value={code} onChange={(e) => setCode(e.target.value)} /></div>
+            <div className="search"><Icon name="search" size={20} /><input enterKeyHint="search" autoComplete="off" placeholder="Card code, phone or email" value={code} onChange={(e) => setCode(e.target.value)} /></div>
             <button className="ghost">Find</button>
           </form>
         </section>
@@ -99,6 +99,7 @@ export default function Scanner() {
             <div className="item-main">
               <h3>{name}{c.birthdayToday && ' 🎂'}</h3>
               <small>{c.visits} {c.visits === 1 ? 'visit' : 'visits'}{c.lastVisitAt && ` · last ${new Date(c.lastVisitAt).toLocaleDateString()}`}</small>
+              {(c.phone || c.email) && <small>{[c.phone, c.email].filter(Boolean).join(' · ')}</small>}
             </div>
           </div>
           {c.usual && <p className="notice"><Icon name="cup" size={18} /> Usual order: <strong>{c.usual}</strong></p>}

@@ -16,10 +16,10 @@ const international = (phone) => {
   return code && /^0(?!0)/.test(phone) ? `+${code}${phone.slice(1)}` : phone;
 };
 
-async function sendCardLink(restaurant, customer) {
+async function sendCardLink(restaurant, customer, only) {
   const base = (env.BASE_URL || 'http://localhost:4000').replace(/\/$/, '');
   const text = `Here is your ${restaurant.name} card: ${base}/card/${restaurant.slug}/${customer.card.token}`;
-  for (const channel of usable(restaurant)) {
+  for (const channel of usable(restaurant).filter((c) => !only || only.includes(c))) {
     const to = channel === 'email' ? customer.email : customer.phone && international(customer.phone);
     if (!to) continue;
     try {

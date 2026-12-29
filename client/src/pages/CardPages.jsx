@@ -23,10 +23,11 @@ export function Join() {
   const { slug } = useParams();
   const [params] = useSearchParams();
   const [shop, setShop] = useState(null);
-  const [f, setF] = useState({ name: '', phone: '', birthday: '', whatsapp: false });
+  const [f, setF] = useState({ name: '', phone: '', email: '', birthday: '', whatsapp: false, emailOffers: false });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState(false);
+  const [contact, setContact] = useState(''); // lost card: phone or email
   const [sent, setSent] = useState(false);
   const [token, setToken] = useState(() => localStorage.getItem(storageKey(slug)));
   useEffect(() => { api(`/public/${slug}`).then(setShop).catch((e) => setErr(e.message)); }, [slug]);
@@ -45,7 +46,7 @@ export function Join() {
 
   async function recover(e) {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { await api(`/public/${slug}/recover`, { method: 'POST', body: { phone: f.phone } }); setSent(true); }
+    try { await api(`/public/${slug}/recover`, { method: 'POST', body: { phone: contact } }); setSent(true); }
     catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   const switchTo = (value) => () => { setLost(value); setSent(false); setErr(''); };
@@ -55,11 +56,11 @@ export function Join() {
       <main className="lc" style={{ '--shop': shop.color }}>
         <Hero shop={shop}>Get your card back.</Hero>
         <section className="lc-panel">
-          {!shop.canSendLink ? <p>Tell the staff your phone number at the counter. They will show you a QR code that opens your card.</p>
-            : sent ? <p className="notice ok">If that number has a card, we have sent the link to it. Nothing after a few minutes? Ask at the counter.</p>
+          {!shop.canSendLink ? <p>Tell the staff your phone number or email at the counter. They will show you a QR code that opens your card.</p>
+            : sent ? <p className="notice ok">If there is a card for that, we have sent the link to it. Nothing after a few minutes? Ask at the counter.</p>
               : (
                 <form onSubmit={recover}>
-                  <label>Phone number<input type="tel" autoComplete="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required /></label>
+                  <label>Phone number or email<input autoCapitalize="none" autoComplete="email" value={contact} onChange={(e) => setContact(e.target.value)} required /></label>
                   {err && <p className="notice err">{err}</p>}
                   <button className="lc-primary" disabled={busy}>Send my card link</button>
                 </form>
@@ -77,8 +78,10 @@ export function Join() {
         <form onSubmit={submit}>
           <label>Your name<input autoComplete="name" enterKeyHint="next" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
           <label>Phone number<input type="tel" autoComplete="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required /></label>
+          <label>Email<input type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
           <label>Birthday {shop.birthdayBonus > 0 ? '(for bonus stamps)' : '(optional)'}<input type="date" autoComplete="bday" value={f.birthday} onChange={(e) => setF({ ...f, birthday: e.target.value })} /></label>
           <label className="check"><input type="checkbox" checked={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.checked })} />Send my card and offers on WhatsApp</label>
+          <label className="check"><input type="checkbox" checked={f.emailOffers} onChange={(e) => setF({ ...f, emailOffers: e.target.checked })} />Send my card and offers by email</label>
           {err && <p className="notice err">{err}</p>}
           <button className="lc-primary" disabled={busy}>{busy ? 'Creating your card…' : 'Get my card'}</button>
         </form>
@@ -174,7 +177,7 @@ export function Card() {
   async function saveDetails(e) {
     e.preventDefault();
     try { await api(path, { method: 'PATCH', body: details }); setDetails(null); setMsg('Saved'); load(); }
-    catch (e) { setMsg(e.message); }
+    catch (e) { setDetails(null); setMsg(e.message); }
   }
 
   async function invite() {
@@ -210,15 +213,17 @@ export function Card() {
           : <button className="lc-button" onClick={enableNearby}>Remind me when I’m nearby</button>)}
         {card.nearbyEnabled && remind && subscribed && <p className="lc-hint">Works while your card is open. Your location is checked, not saved.</p>}
         {shop.referralBonus > 0 && <button className="lc-button" onClick={invite}><Icon name="users" size={20} />Invite a friend · +{shop.referralBonus} stamp</button>}
-        <button className="lc-button" onClick={() => setDetails({ name: card.name || '', whatsapp: card.whatsapp, birthday: '' })}>My details</button>
+        <button className="lc-button" onClick={() => setDetails({ name: card.name || '', whatsapp: card.whatsapp, emailOffers: card.emailOffers, email: '', birthday: '' })}>{card.hasEmail ? 'My details' : 'Add your email'}</button>
         <p className="lc-hint">Keep this card handy: open your browser menu and choose “Add to Home Screen”.{!pushSupported && ' On iPhone, do that first to get notifications.'}</p>
       </section>
       <Sheet open={!!details} onClose={() => setDetails(null)} title="My details">
         {details && (
           <form className="form" onSubmit={saveDetails}>
             <label>Your name<input autoComplete="name" value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} required /></label>
+            {!card.hasEmail && <label>Email<input type="email" autoComplete="email" value={details.email} onChange={(e) => setDetails({ ...details, email: e.target.value })} /></label>}
             {!card.hasBirthday && <label>Birthday<input type="date" autoComplete="bday" value={details.birthday} onChange={(e) => setDetails({ ...details, birthday: e.target.value })} /></label>}
             <label className="check"><input type="checkbox" checked={details.whatsapp} onChange={(e) => setDetails({ ...details, whatsapp: e.target.checked })} />Send me offers on WhatsApp</label>
+            <label className="check"><input type="checkbox" checked={details.emailOffers} onChange={(e) => setDetails({ ...details, emailOffers: e.target.checked })} />Send me offers by email</label>
             <button className="big">Save</button>
           </form>
         )}

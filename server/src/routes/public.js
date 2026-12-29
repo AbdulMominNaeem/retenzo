@@ -13,6 +13,11 @@ const { loyaltyOn } = require('../services/plans');
 const { normPhone, findByPhone } = require('../services/ingest');
 const { runWithTenant } = require('../plugins/tenantScope');
 
+const emailOf = (value) => {
+  const email = String(value || '').trim().toLowerCase();
+  return email.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
+};
+
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 router.use('/:slug', wrap(async (req, res, next) => {
@@ -45,20 +50,31 @@ const joinLimit = rateLimit({ windowMs: 15 * 60_000, limit: 60 });
 router.post('/:slug/join', joinLimit, wrap(async (req, res) => {
   const name = String(req.body?.name || '').trim().slice(0, 80);
   const phone = normPhone(req.body?.phone);
-  if (!name || !phone || phone.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'Your name and phone number are required' });
+  const email = emailOf(req.body?.email);
+  if (!name || !phone || phone.replace(/\D/g, '').length < 7 || !email) return res.status(400).json({ error: 'Your name, phone number and email are required' });
+  const offers = !!req.body?.emailOffers;
   const birthday = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.birthday) && !Number.isNaN(Date.parse(req.body.birthday))
     ? new Date(req.body.birthday) : undefined;
 
-  const taken = () => res.status(409).json({ error: 'This number already has a card. Ask at the counter to open it again.' });
-  let customer = await findByPhone(phone);
-  // Without a code sent to the phone, knowing a number must not open someone else's card.
-  if (customer?.card?.token) return taken();
+  const taken = () => res.status(409).json({ error: 'This number or email already has a card. Ask at the counter to open it again.' });
+  const byPhone = await findByPhone(phone);
+  const byEmail = await Customer.findOne({ email });
+  // Without a code sent to the customer, knowing a number or email must not open someone else's card.
+  if (byPhone?.card?.token || byEmail?.card?.token) return taken();
+  if (byPhone && byEmail && String(byPhone._id) !== String(byEmail._id)) return taken();
+  let customer = byPhone || byEmail;
   const isNew = !customer;
-  if (isNew) {
-    try {
-      customer = await Customer.create({ name, phone, birthday, source: 'card', consent: { whatsapp: !!req.body?.whatsapp } });
-    } catch (e) { if (e.code === 11000) return taken(); throw e; }
-  }
+  try {
+    if (isNew) {
+      customer = await Customer.create({ name, phone, email, birthday, source: 'card', consent: { whatsapp: !!req.body?.whatsapp, email: offers } });
+    } else {
+      // Someone the till already knows: fill in what is missing, never replace what is there.
+      if (!customer.email) customer.email = email;
+      if (!customer.phone) customer.phone = phone;
+      if (offers && customer.email === email) customer.consent.email = true;
+      await customer.save();
+    }
+  } catch (e) { if (e.code === 11000) return taken(); throw e; }
   customer = await loyalty.issueCard(customer._id);
 
   const ref = String(req.body?.ref || '').toUpperCase();
@@ -73,6 +89,9 @@ router.post('/:slug/join', joinLimit, wrap(async (req, res) => {
   if (req.body?.whatsapp && cardLink.usable(req.restaurant).includes('whatsapp')) {
     cardLink.sendCardLink(req.restaurant, customer).catch((e) => console.error(e.message));
   }
+  if (offers && customer.email === email && cardLink.usable(req.restaurant).includes('email')) {
+    cardLink.sendCardLink(req.restaurant, customer, ['email']).catch((e) => console.error(e.message));
+  }
   res.status(201).json({ token: customer.card.token });
 }));
 
@@ -80,16 +99,20 @@ const recoverLimit = rateLimit({ windowMs: 15 * 60_000, limit: 20 });
 
 // Answers the same way whether or not the number has a card, so it cannot be used to look people up.
 router.post('/:slug/recover', recoverLimit, wrap(async (req, res) => {
-  const phone = normPhone(req.body?.phone);
-  if (!phone || phone.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'Enter your phone number' });
-  const customer = await findByPhone(phone);
+  // One box takes either; an email address only ever gets the link by email.
+  const value = String(req.body?.email || req.body?.phone || '');
+  const byMail = value.includes('@');
+  const phone = byMail ? '' : normPhone(value);
+  const email = byMail ? emailOf(value) : '';
+  if (!email && (!phone || phone.replace(/\D/g, '').length < 7)) return res.status(400).json({ error: 'Enter your phone number or email' });
+  const customer = byMail ? await Customer.findOne({ email }) : await findByPhone(phone);
   if (customer?.card?.token) {
     // One message per card every 10 minutes, so nobody can flood someone else's phone.
     const claimed = await Customer.updateOne(
       { _id: customer._id, 'card.linkSentAt': { $not: { $gt: new Date(Date.now() - 10 * 60_000) } } },
       { $set: { 'card.linkSentAt': new Date() } });
     // Not awaited: the response time must not reveal whether a message went out.
-    if (claimed.modifiedCount) cardLink.sendCardLink(req.restaurant, customer).catch((e) => console.error(e.message));
+    if (claimed.modifiedCount) cardLink.sendCardLink(req.restaurant, customer, byMail ? ['email'] : undefined).catch((e) => console.error(e.message));
   }
   res.status(202).json({ ok: true });
 }));
@@ -107,7 +130,7 @@ router.get('/:slug/card/:token', wrap(async (req, res) => {
   const { customer: c, restaurant: r } = req;
   res.set('Cache-Control', 'no-store').json({
     shop: shop(r),
-    name: c.name, hasBirthday: !!c.birthday, whatsapp: !!c.consent?.whatsapp, code: c.card.code, stamps: c.card.stamps, rewards: c.card.rewards,
+    name: c.name, hasBirthday: !!c.birthday, whatsapp: !!c.consent?.whatsapp, hasEmail: !!c.email, emailOffers: !!c.consent?.email, code: c.card.code, stamps: c.card.stamps, rewards: c.card.rewards,
     barcode: `RZ:${req.params.token}`,
     pushEnabled: r.channels?.push?.enabled !== false,
     nearbyEnabled: nearby.enabled(r),
@@ -126,6 +149,14 @@ router.patch('/:slug/card/:token', wrap(async (req, res) => {
   // A birthday can be added once; changing it at will would hand out bonus stamps on demand.
   const birthday = req.body?.birthday;
   if (!c.birthday && /^\d{4}-\d{2}-\d{2}$/.test(birthday) && !Number.isNaN(Date.parse(birthday))) set.birthday = new Date(birthday);
+  if (typeof req.body?.emailOffers === 'boolean') set['consent.email'] = req.body.emailOffers;
+  // An email can be added once; after that only the business changes it.
+  if (!c.email && req.body?.email) {
+    const email = emailOf(req.body.email);
+    if (!email) return res.status(400).json({ error: 'That email address does not look right' });
+    if (await Customer.exists({ email })) return res.status(409).json({ error: 'That email is already used on another card' });
+    set.email = email;
+  }
   if (Object.keys(set).length) await Customer.updateOne({ _id: c._id }, { $set: set });
   res.status(204).end();
 }));

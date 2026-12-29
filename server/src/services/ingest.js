@@ -35,8 +35,9 @@ async function findOrCreateCustomer(c = {}, source = 'manual') {
     }
   }
   if (!cust.name && c.name) cust.name = c.name;
-  if (!cust.email && email) cust.email = email;
-  if (!cust.phone && phone) cust.phone = phone;
+  // Another record may already own this email or number; that must not stop the order.
+  if (!cust.email && email && !await Customer.exists({ email })) cust.email = email;
+  if (!cust.phone && phone && !await Customer.exists({ phone })) cust.phone = phone;
   if (!cust.birthday && c.birthday) cust.birthday = c.birthday;
   ['email', 'whatsapp', 'sms'].forEach((ch) => { if (consent[ch] === true) cust.consent[ch] = true; }); // consent only upgraded here
   await cust.save();

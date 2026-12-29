@@ -25,7 +25,7 @@ const inShop = (fn) => runWithTenant(shopId, fn);
 const settings = (body) => api().put('/api/loyalty/settings').set(auth()).send(body);
 const scan = (code) => api().post('/api/loyalty/scan').set(auth()).send({ code });
 const stamp = (id, force) => api().post(`/api/loyalty/customers/${id}/stamp`).set(auth()).send({ force });
-const join = (body) => api().post('/api/public/pluto/join').send(body);
+const join = (body) => api().post('/api/public/pluto/join').send({ email: `${body.phone?.replace(/\D/g, '')}@guest.com`, ...body });
 const card = async (t) => (await api().get(`/api/public/pluto/card/${t}`)).body;
 const customer = (phone) => inShop(() => Customer.findOne({ phone }));
 const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } };
@@ -198,7 +198,7 @@ test('a lost card link goes only to the number on record, once per ten minutes',
   try {
     const owner = await request(app).post('/api/auth/register-restaurant').send({ restaurantName: 'Lost Cafe', email: 'lost@x.com', password: 'password123' });
     await Restaurant.updateOne({ _id: owner.body.restaurant.id }, { $set: { 'loyalty.enabled': true, 'channels.sms.enabled': true } });
-    const joined = await request(app).post('/api/public/lost-cafe/join').send({ name: 'Sana', phone: '03009998887' });
+    const joined = await request(app).post('/api/public/lost-cafe/join').send({ name: 'Sana', phone: '03009998887', email: 'sana@guest.com' });
 
     const ask = (phone) => request(app).post('/api/public/lost-cafe/recover').send({ phone });
     const known = await ask('03009998887');
@@ -248,3 +248,23 @@ test('the shop address is looked up on the map', async () => {
   fetchSpy.mockRestore();
 });
 
+test('a card is tied to an email: joining needs one, the counter finds it, and a lost card can be sent to it', async () => {
+  delete process.env.GOOGLE_WALLET_KEY_PATH; // the wallet test removed its temporary key file
+  delete process.env.APPLE_PASS_TYPE_ID;
+  expect((await join({ name: 'No Mail', phone: '03330000001', email: '' })).status).toBe(400);
+  const res = await join({ name: 'Mail', phone: '03330000002', email: 'Mail@Guest.com', emailOffers: true });
+  expect(res.status).toBe(201);
+  const saved = await customer('03330000002');
+  expect([saved.email, saved.consent.email]).toEqual(['mail@guest.com', true]);
+  expect((await join({ name: 'Intruder', phone: '03330000003', email: 'mail@guest.com' })).status).toBe(409);
+  expect((await scan('mail@guest.com')).body).toMatchObject({ name: 'Mail', email: 'mail@guest.com' });
+  expect((await api().post('/api/public/pluto/recover').send({ phone: 'mail@guest.com' })).status).toBe(202);
+
+  // A card holder without an email can add one, but not one that belongs to someone else.
+  await inShop(() => Customer.updateOne({ _id: saved._id }, { $unset: { email: 1 } }));
+  await inShop(() => Customer.create({ name: 'Other', email: 'other@guest.com' }));
+  const add = (email) => api().patch(`/api/public/pluto/card/${res.body.token}`).send({ email });
+  expect((await add('other@guest.com')).status).toBe(409);
+  expect((await add('new@guest.com')).status).toBe(204);
+  expect((await card(res.body.token)).hasEmail).toBe(true);
+});

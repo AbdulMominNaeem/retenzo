@@ -173,6 +173,8 @@ export default function Pos({ owner }) {
         {!lines.length && <div className="empty-state">Tap an item to start an order.</div>}
       </div>
       <label>Customer phone<input type="tel" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} placeholder="Optional, adds their stamp" /></label>
+      <label>Customer email<input type="email" value={cust.email} onChange={(e) => setCust({ ...cust, email: e.target.value })} placeholder="Optional, links their card to it" /></label>
+      {!!cust.email && <label className="check"><input type="checkbox" checked={cust.consentEmail} onChange={(e) => setCust({ ...cust, consentEmail: e.target.checked })} />Agrees to receive emails</label>}
       {!!found.length && <div className="row">{found.map((c) => <span key={c._id} className="tag good">{c.name || c.email} · {c.stats?.visits || 0} visits · {c.loyalty?.points || 0} points</span>)}</div>}
       {!!(cust.phone || cust.email) && !found.length && <label>Name for a new customer<input value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} /></label>}
       <div className="row split">
@@ -180,10 +182,8 @@ export default function Pos({ owner }) {
         <label>Discount<select value={percent} onChange={(e) => setPercent(Number(e.target.value))}>{DISCOUNTS.map((d) => <option key={d} value={d}>{d ? `${d}% off` : 'No discount'}</option>)}</select></label>
       </div>
       <details>
-        <summary><strong>Email and points</strong></summary>
+        <summary><strong>Use points</strong></summary>
         <div className="form" style={{ paddingTop: 12 }}>
-          <label>Customer email<input type="email" value={cust.email} onChange={(e) => setCust({ ...cust, email: e.target.value })} /></label>
-          <label className="check"><input type="checkbox" checked={cust.consentEmail} onChange={(e) => setCust({ ...cust, consentEmail: e.target.checked })} />Agrees to receive emails</label>
           <label>Redeem loyalty points<input type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={redeemPoints} onChange={(e) => setRedeemPoints(e.target.value)} /></label>
         </div>
       </details>

@@ -24,7 +24,7 @@ async function counterView(restaurant, c) {
   ]);
   const local = new Date(Date.now() + restaurant.loyalty.utcOffsetMinutes * 60000);
   return {
-    id: c._id, name: c.name, phone: c.phone, code: c.card?.code,
+    id: c._id, name: c.name, phone: c.phone, email: c.email, code: c.card?.code,
     stamps: c.card?.stamps || 0, rewards: c.card?.rewards || 0,
     stampsRequired: restaurant.loyalty.stampsRequired, reward: restaurant.loyalty.reward,
     visits: c.stats.visits, lastVisitAt: c.stats.lastVisitAt, usual: usual?._id || null,
@@ -106,14 +106,15 @@ router.get('/geocode', requireRole('owner'), wrap(async (req, res) => {
   }
 }));
 
-// Accepts a scanned card QR, the short code, or a phone number.
+// Accepts a scanned card QR, the short code, a phone number or an email.
 router.post('/scan', requireEnabled, wrap(async (req, res) => {
   const code = String(req.body?.code || '').trim();
   let c = null;
   if (code.startsWith('RZ:')) c = await Customer.findOne({ 'card.token': code.slice(3) });
   else if (/^[A-Za-z0-9]{6}$/.test(code)) c = await Customer.findOne({ 'card.code': code.toUpperCase() });
-  if (!c && !code.startsWith('RZ:') && code.replace(/\D/g, '').length >= 7) c = await findByPhone(code);
-  if (!c) return res.status(404).json({ error: 'No card found for that code or number' });
+  else if (code.includes('@')) c = await Customer.findOne({ email: code.toLowerCase() });
+  if (!c && !code.startsWith('RZ:') && !code.includes('@') && code.replace(/\D/g, '').length >= 7) c = await findByPhone(code);
+  if (!c) return res.status(404).json({ error: 'No card found for that code, number or email' });
   res.json(await counterView(req.restaurant, c));
 }));
 
