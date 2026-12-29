@@ -51,7 +51,10 @@ app.get('/u/:token', async (req, res) => {
 app.use('/api/ingest', require('./routes/ingest'));
 
 // Safepay sends the payer's browser here. Nothing is trusted from it: the billing page asks Safepay.
-app.all('/api/pay/return', (_req, res) => res.redirect(303, `${(process.env.BASE_URL || '').replace(/\/$/, '')}/dashboard/billing`));
+const backTo = (path) => (_req, res) => res.redirect(303, `${(process.env.BASE_URL || '').replace(/\/$/, '')}${path}`);
+app.all('/api/pay/return', backTo('/dashboard/billing'));
+app.all('/api/pay/return/signup', backTo('/register?paid=1'));
+app.use('/api/signup-pay', require('./routes/paidSignup'));
 
 // Customer-facing digital card (no login) and Apple Wallet callbacks
 app.use('/api/public', require('./routes/public'));

@@ -2,27 +2,18 @@
 const router = require('express').Router();
 const Restaurant = require('../models/Restaurant');
 const Payment = require('../models/Payment');
-const AuditLog = require('../models/AuditLog');
 const safepay = require('../services/safepay');
-const { PLANS, SERVICES } = require('../services/plans');
+const { PLANS } = require('../services/plans');
+const { applyPlan, DAYS } = require('../services/billing');
 const { requireRole } = require('../middleware/auth');
 
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
-const DAYS = 30;
 
 // Applies a payment once, however many times it is checked.
 async function settle(payment, userId) {
-  if (payment.status === 'paid' || !await safepay.isPaid(payment.tracker, payment.amount)) return payment.status === 'paid';
+  if (!await safepay.isPaid(payment.tracker, payment.amount)) return;
   const claimed = await Payment.updateOne({ _id: payment._id, status: 'pending' }, { $set: { status: 'paid', paidAt: new Date() } });
-  if (!claimed.modifiedCount) return true;
-  const r = await Restaurant.findById(payment.restaurantId);
-  // Paying again early for the same plan adds to the time left; changing plan starts afresh.
-  const from = r.plan === payment.plan && r.paidUntil > new Date() ? r.paidUntil : new Date();
-  const set = { plan: payment.plan, paidUntil: new Date(from.getTime() + DAYS * 86400000) };
-  for (const s of SERVICES) set[`services.${s}`] = PLANS[payment.plan][s];
-  await Restaurant.updateOne({ _id: r._id }, { $set: set });
-  await AuditLog.create({ restaurantId: r._id, userId, action: 'billing.paid', meta: { plan: payment.plan, amount: payment.amount, tracker: payment.tracker } });
-  return true;
+  if (claimed.modifiedCount) await applyPlan(payment.restaurantId, payment, userId);
 }
 
 router.use(requireRole('owner'));

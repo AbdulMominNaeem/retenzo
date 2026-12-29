@@ -58,3 +58,38 @@ test('staff cannot see or make payments', async () => {
   const staff = (await request(app).post('/api/auth/login').send({ email: 'till@x.com', password: 'password123' })).body.token;
   expect((await request(app).get('/api/billing').set({ Authorization: `Bearer ${staff}` })).status).toBe(403);
 });
+
+test('a paid sign-up creates the account only after Safepay confirms', async () => {
+  const PendingSignup = require('../src/models/PendingSignup');
+  let n = 0;
+  const paid = new Set();
+  fetchSpy.mockImplementation(async (url) => {
+    if (url.includes('/order/payments/v3/')) return reply({ tracker: { token: `signup_${++n}` } });
+    if (url.includes('/passport/')) return reply('passport-token');
+    return reply({ state: paid.has(url.split('/').pop()) ? 'TRACKER_ENDED' : 'TRACKER_STARTED', purchase_totals: { quote_amount: { currency: 'PKR', amount: 250000 } } });
+  });
+  const post = (url, body) => request(app).post(url).send(body);
+  const login = (email) => post('/api/auth/login', { email, password: 'password123' });
+  expect((await request(app).get('/api/signup-pay/plans')).body.plans).toEqual([expect.objectContaining({ id: 'basic', price: 2500 })]);
+
+  const first = await post('/api/signup-pay/checkout', { restaurantName: 'Chai Spot', email: 'Chai@x.com', password: 'password123', plan: 'basic' });
+  expect(first.status).toBe(200);
+  expect((await post('/api/signup-pay/confirm', { claim: first.body.claim })).status).toBe(202);
+  expect((await login('chai@x.com')).status).toBe(401); // no account before payment
+  paid.add('signup_1');
+  const done = await post('/api/signup-pay/confirm', { claim: first.body.claim });
+  expect(done.status).toBe(200);
+  const me = (await request(app).get('/api/auth/me').set({ Authorization: `Bearer ${done.body.token}` })).body;
+  expect(me.restaurant).toMatchObject({ name: 'Chai Spot', plan: 'basic' });
+  expect((await login('chai@x.com')).status).toBe(200);
+  expect(await PendingSignup.countDocuments()).toBe(0);
+  expect((await post('/api/signup-pay/confirm', { claim: first.body.claim })).status).toBe(404);
+
+  // Paid, then closed the page: the account appears at log in.
+  await post('/api/signup-pay/checkout', { restaurantName: 'Bun Kabab', email: 'bun@x.com', password: 'password123', plan: 'basic' });
+  paid.add('signup_2');
+  expect((await login('bun@x.com')).status).toBe(200);
+
+  const back = await request(app).post('/api/pay/return/signup');
+  expect(back.headers.location).toBe('https://app.test/register?paid=1');
+});

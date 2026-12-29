@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../api';
+import Pricing from '../components/Pricing.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 
 function Icon({ name, size = 20 }) {
@@ -11,6 +13,9 @@ function Icon({ name, size = 20 }) {
 
 export default function Landing({ theme, onToggleTheme }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sale, setSale] = useState(null);
+  useEffect(() => { api('/signup-pay/plans').then(setSale).catch(() => {}); }, []);
+  const selling = sale?.plans?.length > 0;
 
   useEffect(() => {
     const baseUrl = import.meta.env.VITE_CHATWOOT_BASE_URL;
@@ -35,6 +40,7 @@ export default function Landing({ theme, onToggleTheme }) {
           <a href="#product" onClick={() => setMenuOpen(false)}>Product</a>
           <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
           <a href="#overview" onClick={() => setMenuOpen(false)}>Overview</a>
+          {selling && <a href="#pricing" onClick={() => setMenuOpen(false)}>Pricing</a>}
           <a href="#testimonials" onClick={() => setMenuOpen(false)}>Stories</a>
           <a href="#open-source" onClick={() => setMenuOpen(false)}>Open source</a>
         </nav>
@@ -129,6 +135,8 @@ export default function Landing({ theme, onToggleTheme }) {
             </article>
           </div>
         </section>
+
+        {selling && <Pricing sale={sale} />}
 
         <section className="testimonial-section" id="testimonials">
           <div className="testimonial-heading"><p>What thoughtful operators say</p><h2>Built for teams that<br/><em>care about every table.</em></h2></div>

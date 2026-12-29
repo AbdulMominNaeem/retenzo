@@ -5,8 +5,8 @@ const User = require('../models/User');
 const { sign } = require('../middleware/auth');
 const rateLimit = require('express-rate-limit');
 const emailCode = require('../services/emailCode');
-
-const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const { createBusiness } = require('../services/accounts');
+const { finishByEmail } = require('../services/paidSignup');
 
 const codeLimit = rateLimit({ windowMs: 15 * 60_000, limit: 10 });
 
@@ -31,19 +31,15 @@ router.post('/register-restaurant', async (req, res) => {
   const wrongCode = await emailCode.check(email.toLowerCase(), req.body.code);
   if (wrongCode) return res.status(400).json({ error: wrongCode });
 
-  const base = slugify(restaurantName);
-  const slug = (await Restaurant.exists({ slug: base })) ? `${base}-${Date.now().toString(36)}` : base;
-  const restaurant = await Restaurant.create({ name: restaurantName, slug, mode });
-  const user = await User.create({
-    email, role: 'owner', restaurantId: restaurant._id,
-    passwordHash: await bcrypt.hash(password, 12),
-  });
+  const { restaurant, user } = await createBusiness({ name: restaurantName, mode, email, passwordHash: await bcrypt.hash(password, 12) });
   res.status(201).json({ token: sign(user), restaurant: { id: restaurant._id, name: restaurant.name, mode: restaurant.mode } });
 });
 
 router.post('/login', async (req, res) => {
   const { email, password } = req.body || {};
-  const user = await User.findOne({ email: String(email || '').toLowerCase() });
+  const address = String(email || '').toLowerCase();
+  // Someone who paid and closed the page gets their account at first log in.
+  const user = await User.findOne({ email: address }) || await finishByEmail(address);
   if (!user || !(await bcrypt.compare(String(password || ''), user.passwordHash))) {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
