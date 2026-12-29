@@ -4,6 +4,7 @@ const Order = require('../models/Order');
 const Customer = require('../models/Customer');
 const { ingestOrder } = require('../services/ingest');
 const loyalty = require('../services/loyalty');
+const { syncPoints } = require('../services/points');
 
 router.get('/customers/lookup', async (req, res) => {
   const q = String(req.query.q || '').trim();
@@ -93,7 +94,8 @@ router.post('/orders', async (req, res) => {
       : customer?.phone ? await Customer.findOne({ phone: String(customer.phone).trim() }) : null;
     if (!loyaltyCustomer) return res.status(400).json({ error: 'A registered customer is required to redeem loyalty points' });
     const requested = Math.floor(Number(redeemPoints));
-    loyaltyRedeemed = Math.max(0, Math.min(requested, loyaltyCustomer.loyalty?.points || 0, subtotal - discountAmount));
+    const balance = (await syncPoints([loyaltyCustomer._id])).get(String(loyaltyCustomer._id))?.points || 0;
+    loyaltyRedeemed = Math.max(0, Math.min(requested, balance, subtotal - discountAmount));
   }
   discountAmount = Math.min(subtotal, discountAmount + loyaltyRedeemed);
 
@@ -135,10 +137,8 @@ router.patch('/orders/:id/status', async (req, res) => {
     if (o.customerId) await Customer.updateOne({ _id: o.customerId }, { $inc: {
         'stats.visits': -1,
         'stats.totalSpend': -o.total,
-        'loyalty.points': -(o.loyaltyEarned || 5) + (o.loyaltyRedeemed || 0),
-        'loyalty.lifetimeEarned': -(o.loyaltyEarned || 5),
-        'loyalty.lifetimeRedeemed': -(o.loyaltyRedeemed || 0),
       } });
+    if (o.customerId) await syncPoints([o.customerId]);
   }
   res.json(o);
 });

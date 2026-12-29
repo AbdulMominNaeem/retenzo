@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import { Choice, Icon, PageHead, Sheet, Toast } from '../ui.jsx';
+import { Icon, PageHead, Sheet, Toast } from '../ui.jsx';
+
+const BLANK = { name: '', type: 'inactive', days: 21, amount: 5000, channel: 'email', delayMinutes: 0, subject: '', body: '' };
+const DETAILS = [['name', 'Customer’s name'], ['restaurant', 'Your business name'], ['visits', 'Number of visits'], ['spend', 'Total spent'], ['stamps_left', 'Stamps still needed'], ['reward', 'Your reward']];
+const DAYS = [7, 14, 21, 30, 45, 60, 90];
+const AMOUNTS = [1000, 2500, 5000, 10000, 25000, 50000];
+const DELAYS = [[0, 'Straight away'], [60, '1 hour later'], [180, '3 hours later'], [1440, '1 day later'], [4320, '3 days later']];
+// Keeps a value chosen elsewhere selectable.
+const including = (list, value) => (list.includes(value) ? list : [...list, value].sort((a, b) => a - b));
+const formOf = (a) => ({
+  ...BLANK, _id: a._id, name: a.name, type: a.trigger.type, days: a.trigger.days || BLANK.days, amount: a.trigger.amount || BLANK.amount,
+  channel: a.channel, delayMinutes: a.delayMinutes || 0, subject: a.template.subject || '', body: a.template.body,
+});
 
 export default function Automations({ restaurant, owner }) {
   const [list, setList] = useState([]);
   const [presets, setPresets] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [custom, setCustom] = useState({ name: '', channel: 'email', subject: '', body: '' });
+  const [form, setForm] = useState(null); // the automation being written or edited
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
 
@@ -18,25 +29,18 @@ export default function Automations({ restaurant, owner }) {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  function choosePreset(preset) {
-    setSelected(preset);
-    setCustom({ name: preset.name, channel: preset.channel, subject: preset.template.subject, body: preset.template.body });
-  }
+  const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const open = (value) => () => { setErr(''); setSaved(''); setForm(value); };
 
-  async function quickCreate(e) {
-    e.preventDefault();
-    setErr(''); setSaved('');
+  async function save(e) {
+    e.preventDefault(); setErr(''); setSaved('');
+    const trigger = { type: form.type, ...(form.type === 'inactive' && { days: form.days }), ...(form.type === 'spend_threshold' && { amount: form.amount }) };
     try {
-      await api('/automations/quick-create', { method: 'POST', body: {
-        preset: selected.id,
-        name: custom.name,
-        channel: custom.channel,
-        template: { subject: custom.subject, body: custom.body },
+      await api(form._id ? `/automations/${form._id}` : '/automations', { method: form._id ? 'PATCH' : 'POST', body: {
+        name: form.name, trigger, channel: form.channel, delayMinutes: form.delayMinutes, template: { subject: form.subject, body: form.body },
       } });
-      setSaved(`${custom.name || selected.name} is now active`);
-      setSelected(null);
-      setCustom({ name: '', channel: 'email', subject: '', body: '' });
-      load();
+      setSaved(form._id ? 'Saved' : `${form.name} is now active`);
+      setForm(null); load();
     } catch (e) { setErr(e.message); }
   }
 
@@ -61,11 +65,14 @@ export default function Automations({ restaurant, owner }) {
     } catch (e) { setErr(e.message); }
   }
   const icons = { welcome: 'cup', birthday: 'gift', vip: 'heart' };
-  const close = () => { setSelected(null); setErr(''); };
+  const close = () => { setForm(null); setErr(''); };
+  const channelOff = (c) => (c === 'push' ? restaurant.channels?.push?.enabled === false : !restaurant.channels?.[c]?.enabled);
 
   return (
     <>
-      <PageHead title="Automations" sub="Messages that send themselves" />
+      <PageHead title="Automations" sub="Messages that send themselves">
+        {owner && <button onClick={open(BLANK)}><Icon name="plus" size={18} />Create your own</button>}
+      </PageHead>
 
       {owner && (
         <section className="card">
@@ -75,7 +82,7 @@ export default function Automations({ restaurant, owner }) {
               <li key={p.id} className="item">
                 <span className="avatar"><Icon name={icons[p.id] || 'bolt'} /></span>
                 <span className="item-main"><strong>{p.name}</strong><small>{triggerLabels[p.trigger.type]}</small></span>
-                <button type="button" className="ghost" onClick={() => choosePreset(p)}>Edit</button>
+                <button type="button" className="ghost" onClick={open({ ...formOf(p), _id: undefined })}>Edit</button>
                 {list.some((a) => a.name === p.name) ? <span className="tag good">Added</span> : <button type="button" onClick={() => turnOn(p)}>Turn on</button>}
               </li>
             ))}
@@ -94,7 +101,7 @@ export default function Automations({ restaurant, owner }) {
                   ? <input type="checkbox" aria-label={`${a.name} is active`} checked={!!a.active} onChange={() => toggle(a)} />
                   : <span className={a.active ? 'tag good' : 'tag'}>{a.active ? 'Active' : 'Paused'}</span>}
               </div>
-              {owner && <div className="item-actions"><button className="ghost" onClick={() => runNow(a)}>Run now</button><button className="ghost danger-button" onClick={() => del(a)}>Delete</button></div>}
+              {owner && <div className="item-actions"><button className="ghost" onClick={open(formOf(a))}>Edit</button><button className="ghost" onClick={() => runNow(a)}>Run now</button><button className="ghost danger-button" onClick={() => del(a)}>Delete</button></div>}
             </li>
           ))}
         </ul>
@@ -114,26 +121,40 @@ export default function Automations({ restaurant, owner }) {
         {!logs.length && <div className="empty-state">No messages sent yet.</div>}
       </details>
 
-      <Sheet open={!!selected} onClose={close} title={selected?.name || ''}>
-        {selected && (
-          <form className="form" onSubmit={quickCreate}>
+      <Sheet open={!!form} onClose={close} title={form?._id ? 'Edit automation' : 'New automation'}>
+        {form && (
+          <form className="form" onSubmit={save}>
             {err && <p className="notice err">{err}</p>}
-            <label>Automation name<input value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} required /></label>
-            <Choice label="Send by" value={custom.channel} onChange={(channel) => setCustom({ ...custom, channel })} options={[
-              ['email', 'Email'],
-              ['whatsapp', 'WhatsApp', !restaurant.channels?.whatsapp?.enabled],
-              ['sms', 'SMS', !restaurant.channels?.sms?.enabled],
-              ['push', 'Card notification', restaurant.channels?.push?.enabled === false],
-            ]} />
-            {custom.channel === 'email' && <label>Subject<input value={custom.subject} onChange={(e) => setCustom({ ...custom, subject: e.target.value })} /></label>}
-            <label>Message<textarea value={custom.body} onChange={(e) => setCustom({ ...custom, body: e.target.value })} required /></label>
-            <p className="mute">You can use {'{{name}}'}, {'{{restaurant}}'}, {'{{visits}}'}, {'{{spend}}'}, {'{{stamps_left}}'} and {'{{reward}}'}. An unsubscribe link is added for you.</p>
-            <button className="big">Turn on</button>
+            <label>Automation name<input placeholder="e.g. Weekend offer" value={form.name} onChange={(e) => set('name', e.target.value)} required /></label>
+            <label>When to send<select value={form.type} onChange={(e) => set('type', e.target.value)}>
+              {Object.entries(triggerLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select></label>
+            {form.type === 'inactive' && <label>No visit for<select value={form.days} onChange={(e) => set('days', Number(e.target.value))}>
+              {including(DAYS, form.days).map((d) => <option key={d} value={d}>{d} days</option>)}
+            </select></label>}
+            {form.type === 'spend_threshold' && <label>Spent at least<select value={form.amount} onChange={(e) => set('amount', Number(e.target.value))}>
+              {including(AMOUNTS, form.amount).map((n) => <option key={n} value={n}>Rs {n.toLocaleString('en-PK')}</option>)}
+            </select></label>}
+            <label>Send by<select value={form.channel} onChange={(e) => set('channel', e.target.value)}>
+              {[['email', 'Email'], ['whatsapp', 'WhatsApp'], ['sms', 'SMS'], ['push', 'Card notification']].map(([value, text]) => (
+                <option key={value} value={value} disabled={channelOff(value) && form.channel !== value}>{text}{channelOff(value) ? ' (not switched on)' : ''}</option>
+              ))}
+            </select></label>
+            <label>Delay<select value={form.delayMinutes} onChange={(e) => set('delayMinutes', Number(e.target.value))}>
+              {including(DELAYS.map(([v]) => v), form.delayMinutes).map((v) => <option key={v} value={v}>{DELAYS.find(([d]) => d === v)?.[1] || `${v} minutes later`}</option>)}
+            </select></label>
+            {(form.channel === 'email' || form.channel === 'push') && <label>{form.channel === 'email' ? 'Subject' : 'Title'}<input value={form.subject} onChange={(e) => set('subject', e.target.value)} /></label>}
+            <label>Message<textarea value={form.body} onChange={(e) => set('body', e.target.value)} required /></label>
+            <label>Add a detail to the message<select value="" onChange={(e) => e.target.value && set('body', `${form.body}${form.body && !form.body.endsWith(' ') ? ' ' : ''}{{${e.target.value}}}`)}>
+              <option value="">Choose…</option>
+              {DETAILS.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+            </select></label>
+            <button className="big">{form._id ? 'Save changes' : 'Turn on'}</button>
           </form>
         )}
       </Sheet>
 
-      {!selected && <Toast message={err || saved} error={!!err} onClose={() => { setErr(''); setSaved(''); }} />}
+      {!form && <Toast message={err || saved} error={!!err} onClose={() => { setErr(''); setSaved(''); }} />}
     </>
   );
 }

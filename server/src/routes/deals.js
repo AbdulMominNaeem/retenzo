@@ -73,7 +73,7 @@ router.post('/send-recommendations', async (req, res) => {
     const favorite = [...frequencies.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 
     const suitable = deals.find((deal) => customer.stats?.totalSpend >= (deal.minSpend || 0)) || deals[0];
-    const dealLabel = suitable.dealType === 'percentage' ? `${suitable.value}% off` : suitable.dealType === 'fixed' ? `$${suitable.value.toFixed(2)} off` : `special party offer`;
+    const dealLabel = suitable.dealType === 'percentage' ? `${suitable.value}% off` : suitable.dealType === 'fixed' ? `Rs ${suitable.value.toLocaleString('en-PK')} off` : `special party offer`;
     const personalization = favorite ? `Based on your past order for ${favorite}, ` : '';
     const subject = `${personalization}${suitable.name}`;
     const text = `${personalization}we have a ${dealLabel} waiting for you at ${req.restaurant.name}. ${suitable.description || 'Valid for a limited time.'}`;

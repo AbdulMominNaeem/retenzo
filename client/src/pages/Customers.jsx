@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
+import { money } from '../money.js';
 import { Icon, PageHead, Sheet, Toast } from '../ui.jsx';
 
 const empty = { name: '', email: '', phone: '', consentEmail: false };
@@ -12,6 +13,12 @@ export default function Customers() {
   const [f, setF] = useState(empty);
   const [followup, setFollowup] = useState({ subject: '', text: '' });
   const [sheet, setSheet] = useState(null); // 'add' | 'email' | a customer
+  const [log, setLog] = useState(null);
+  const openId = sheet?._id;
+  useEffect(() => {
+    setLog(null);
+    if (openId) api(`/customers/${openId}/points`).then(setLog).catch(() => setLog([]));
+  }, [openId]);
   const say = (text) => setMsg({ text });
   const fail = (e) => setMsg({ text: e.message, error: true });
 
@@ -93,7 +100,7 @@ export default function Customers() {
             <li key={c._id}>
               <button className="item" onClick={() => setSheet(c)}>
                 <span className="avatar">{label(c).slice(0, 1)}</span>
-                <span className="item-main"><strong>{label(c)}</strong><small>{c.phone || c.email || 'No contact details'}</small></span>
+                <span className="item-main"><strong>{label(c)}</strong><small>{c.phone || c.email || 'No contact details'}</small><small>{c.loyalty?.points || 0} points{c.card?.code ? ` · ${c.card.stamps || 0} stamps` : ''}</small></span>
                 <span className="item-end"><strong>{c.stats?.visits || 0} {c.stats?.visits === 1 ? 'visit' : 'visits'}</strong><small className="mute">{seen(c)}</small></span>
                 <Icon name="chevron" size={18} />
               </button>
@@ -109,10 +116,22 @@ export default function Customers() {
           <p className="mute">{[person.phone, person.email].filter(Boolean).join(' · ') || 'No contact details'}</p>
           <div className="facts">
             <div><b>{person.stats?.visits || 0}</b><span>Visits</span></div>
-            <div><b>{(person.stats?.totalSpend || 0).toFixed(0)}</b><span>Spent</span></div>
+            <div><b>{money(person.stats?.totalSpend)}</b><span>Spent</span></div>
             <div><b>{person.loyalty?.points || 0}</b><span>Points</span></div>
+            {person.card?.code && <div><b>{person.card.stamps || 0}</b><span>Stamps</span></div>}
+            {person.card?.rewards > 0 && <div><b>{person.card.rewards}</b><span>Rewards ready</span></div>}
           </div>
           <p className="mute">Last visit: {seen(person)}</p>
+          <h3>Points history</h3>
+          {log?.length === 0 && <p className="mute">No orders yet.</p>}
+          <ul className="list">
+            {log?.map((e) => (
+              <li className="item" key={e.orderId}>
+                <span className="item-main"><strong>Order {e.code}</strong><small>{new Date(e.at).toLocaleString()} · {money(e.total)}{e.cancelled ? ' · cancelled' : ''}</small></span>
+                <span className="item-end"><strong>{e.cancelled ? '0' : [e.earned && `+${e.earned}`, e.redeemed && `−${e.redeemed}`].filter(Boolean).join(' ') || '0'} pts</strong><small className="mute">Balance {e.balance}</small></span>
+              </li>
+            ))}
+          </ul>
           {person.unsubscribedAt
             ? <p className="notice">This customer unsubscribed from messages.</p>
             : <label className="check"><input type="checkbox" checked={!!person.consent?.email} onChange={() => toggleEmailConsent(person)} />Agrees to emails</label>}

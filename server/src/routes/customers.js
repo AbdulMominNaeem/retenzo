@@ -6,6 +6,7 @@ const DeviceToken = require('../models/DeviceToken');
 const PushSubscription = require('../models/PushSubscription');
 const StampEvent = require('../models/StampEvent');
 const { findOrCreateCustomer } = require('../services/ingest');
+const { syncPoints, history } = require('../services/points');
 const jwt = require('jsonwebtoken');
 const channels = require('../channels');
 const { requireRole } = require('../middleware/auth');
@@ -35,6 +36,9 @@ router.get('/', async (req, res) => {
     Customer.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
     Customer.countDocuments(filter),
   ]);
+  // Also fills in points for orders placed before they were saved.
+  const balances = await syncPoints(items.map((c) => c._id));
+  for (const c of items) if (balances.has(String(c._id))) c.loyalty = balances.get(String(c._id));
   res.json({ items, total });
 });
 
@@ -83,6 +87,12 @@ router.get('/:id', async (req, res) => {
 });
 
 // GDPR-style data export
+router.get('/:id/points', async (req, res) => {
+  const customer = await Customer.findById(req.params.id).catch(() => null);
+  if (!customer) return res.status(404).json({ error: 'Not found' });
+  res.json(await history(customer._id));
+});
+
 router.get('/:id/export', async (req, res) => {
   const c = await Customer.findById(req.params.id).catch(() => null);
   if (!c) return res.status(404).json({ error: 'Not found' });

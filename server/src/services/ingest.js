@@ -1,5 +1,6 @@
 // The single entry point for orders. Built-in POS, external POS webhooks, CSV and manual entry all end up here.
 const Customer = require('../models/Customer');
+const { syncPoints } = require('./points');
 const Order = require('../models/Order');
 const Restaurant = require('../models/Restaurant');
 const loyalty = require('./loyalty');
@@ -82,13 +83,11 @@ async function ingestOrder(payload, source, extra = {}) {
       $inc: {
         'stats.visits': counted ? 0 : 1,
         'stats.totalSpend': total,
-        'loyalty.points': (extra.loyaltyEarned ?? 5) - (extra.loyaltyRedeemed || 0),
-        'loyalty.lifetimeEarned': extra.loyaltyEarned ?? 5,
-        'loyalty.lifetimeRedeemed': extra.loyaltyRedeemed || 0,
       },
       $min: { 'stats.firstVisitAt': when },
       $max: { 'stats.lastVisitAt': when },
     });
+    await syncPoints([cust._id]);
     // Backfilled history (older than a day) never earns stamps.
     if (loyaltyOn(restaurant) && !counted && Date.now() - when < 86400000) {
       if (await loyalty.addStamps(restaurant, cust._id, { via: 'order', respectCooldown: true })) {

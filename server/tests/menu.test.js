@@ -45,3 +45,19 @@ test('owners manage categories; staff only use them', async () => {
   expect((await owner('delete', '/api/menu/categories/Coffee')).status).toBe(409);
   expect((await owner('delete', '/api/menu/categories/Specials')).body).not.toContain('Specials');
 });
+
+test('POS orders earn points that show in the customer list, and cancelling takes them back', async () => {
+  const item = (await staff('get', '/api/menu')).body[0];
+  const order = (await staff('post', '/api/pos/orders', { items: [{ menuItemId: item._id, qty: 1 }], customer: { phone: '03004445555' } })).body;
+  const points = async () => (await owner('get', '/api/customers?q=03004445555')).body.items[0].loyalty.points;
+  expect(await points()).toBe(5);
+  const customer = (await owner('get', '/api/customers?q=03004445555')).body.items[0];
+  const second = (await staff('post', '/api/pos/orders', { items: [{ menuItemId: item._id, qty: 1 }], customer: { phone: '03004445555' } })).body;
+  const log = async () => (await staff('get', `/api/customers/${customer._id}/points`)).body;
+  expect((await log()).map((e) => [e.code, e.earned, e.balance])).toEqual([[second.code, 5, 10], [order.code, 5, 5]]);
+
+  await staff('patch', `/api/pos/orders/${order._id}/status`, { status: 'cancelled' });
+  expect(await points()).toBe(5);
+  expect((await log())[1]).toMatchObject({ cancelled: true, earned: 0, balance: 0 });
+});
+

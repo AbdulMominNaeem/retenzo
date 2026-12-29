@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { money } from '../money.js';
 import { Choice, Icon, PageHead, Sheet, Stepper, Toast } from '../ui.jsx';
 
 export default function Deals({ owner }) {
@@ -45,8 +46,10 @@ export default function Deals({ owner }) {
 
   const good = msg.startsWith('Smart') || msg === 'Deal created';
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const offer = (d) => (d.dealType === 'percentage' ? `${d.value}% off` : d.dealType === 'fixed' ? `${d.value.toFixed(2)} off` : 'Party offer');
+  const offer = (d) => (d.dealType === 'percentage' ? `${d.value}% off` : d.dealType === 'fixed' ? `${money(d.value)} off` : 'Party offer');
   const day = (v) => new Date(v).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const chosen = menu.filter((m) => form.menuItemIds.includes(m._id));
+  const namesIn = (deal) => menu.filter((m) => deal.menuItemIds?.includes(m._id)).map((m) => m.name).join(', ');
   const toggleItem = (id) => setForm((f) => ({ ...f, menuItemIds: f.menuItemIds.includes(id) ? f.menuItemIds.filter((x) => x !== id) : [...f.menuItemIds, id] }));
 
   return (
@@ -62,7 +65,7 @@ export default function Deals({ owner }) {
             <li key={deal._id}>
               <div className="item">
                 <span className="avatar"><Icon name="gift" /></span>
-                <span className="item-main"><strong>{deal.name}</strong><small>{offer(deal)} · {deal.minPartySize}–{deal.maxPartySize} guests</small><small>{deal.startAt ? day(deal.startAt) : 'Anytime'} – {deal.endAt ? day(deal.endAt) : 'no end date'}</small></span>
+                <span className="item-main"><strong>{deal.name}</strong><small>{offer(deal)} · {deal.minPartySize}–{deal.maxPartySize} guests</small>{namesIn(deal) && <small>{namesIn(deal)}</small>}<small>{deal.startAt ? day(deal.startAt) : 'Anytime'} – {deal.endAt ? day(deal.endAt) : 'no end date'}</small></span>
                 {owner
                   ? <input type="checkbox" aria-label={`${deal.name} is active`} checked={!!deal.active} onChange={() => toggle(deal)} />
                   : <span className={deal.active ? 'tag good' : 'tag'}>{deal.active ? 'Active' : 'Paused'}</span>}
@@ -84,11 +87,30 @@ export default function Deals({ owner }) {
           {form.dealType === 'fixed' && <label>Amount off<input type="number" inputMode="decimal" min="0" value={form.value} onChange={set('value')} required /></label>}
           <Stepper label="Guests, at least" min={1} max={50} value={form.minPartySize} onChange={(minPartySize) => setForm({ ...form, minPartySize, maxPartySize: Math.max(minPartySize, form.maxPartySize) })} />
           <Stepper label="Guests, at most" min={1} max={50} value={form.maxPartySize} onChange={(maxPartySize) => setForm({ ...form, maxPartySize, minPartySize: Math.min(maxPartySize, form.minPartySize) })} />
+          <label>Add items from your menu<select value="" onChange={(e) => e.target.value && toggleItem(e.target.value)}>
+            <option value="">{menu.length ? 'Choose an item…' : 'Your menu is empty: add items under Sell'}</option>
+            {[...new Set(menu.map((m) => m.category || 'General'))].map((category) => (
+              <optgroup key={category} label={category}>
+                {menu.filter((m) => (m.category || 'General') === category && !form.menuItemIds.includes(m._id)).map((m) => <option key={m._id} value={m._id}>{m.name} · {money(m.price)}</option>)}
+              </optgroup>
+            ))}
+          </select></label>
+          {!!chosen.length && (
+            <ul className="list">
+              {chosen.map((m) => (
+                <li className="item" key={m._id}>
+                  {m.imageUrl && <img className="product-image" src={m.imageUrl} alt="" />}
+                  <span className="item-main"><strong>{m.name}</strong><small>{money(m.price)}</small></span>
+                  <button type="button" className="ghost" onClick={() => toggleItem(m._id)} aria-label={`Remove ${m.name}`}>Remove</button>
+                </li>
+              ))}
+              <li className="item"><span className="item-main"><strong>Menu price together</strong></span><strong>{money(chosen.reduce((sum, m) => sum + m.price, 0))}</strong></li>
+            </ul>
+          )}
           <details><summary><strong>Dates, minimum spend and description</strong></summary><div className="form">
           <label>Minimum spend<input type="number" inputMode="decimal" min="0" value={form.minSpend} onChange={set('minSpend')} /></label>
           <label>Starts<input type="datetime-local" value={form.startAt} onChange={set('startAt')} /></label>
           <label>Ends<input type="datetime-local" value={form.endAt} onChange={set('endAt')} /></label>
-          {!!menu.length && <details><summary><strong>Included products ({form.menuItemIds.length})</strong></summary>{menu.map((item) => <label key={item._id} className="check"><input type="checkbox" checked={form.menuItemIds.includes(item._id)} onChange={() => toggleItem(item._id)} />{item.name}</label>)}</details>}
           <label>Description<textarea value={form.description} onChange={set('description')} placeholder="Four mains, two sides and a shared dessert" /></label>
           </div></details>
           <label className="check"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Active now</label>
