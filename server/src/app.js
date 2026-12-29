@@ -9,6 +9,9 @@ const Customer = require('./models/Customer');
 const path = require('node:path');
 const mongoose = require('mongoose');
 
+const { normalise } = require('./baseUrl');
+if (process.env.BASE_URL) process.env.BASE_URL = normalise(process.env.BASE_URL);
+
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false }));
