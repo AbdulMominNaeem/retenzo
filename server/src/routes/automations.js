@@ -2,7 +2,7 @@ const router = require('express').Router();
 const Automation = require('../models/Automation');
 const MessageLog = require('../models/MessageLog');
 const { requireRole } = require('../middleware/auth');
-const { runAutomationNow } = require('../services/automationEngine');
+const { runAutomationNow, sendNow } = require('../services/automationEngine');
 const { withSources } = require('../services/logSource');
 
 const pick = (b = {}) => ({ name: b.name, trigger: b.trigger, channel: b.channel, delayMinutes: b.delayMinutes, capHours: b.capHours, template: b.template, active: b.active });
@@ -62,6 +62,21 @@ router.get('/logs/counts', async (req, res) => {
   const names = ['sent', 'queued', 'failed', 'skipped'];
   const totals = await Promise.all([MessageLog.countDocuments(type), ...names.map((n) => MessageLog.countDocuments({ ...type, status: STATUSES[n] }))]);
   res.json(Object.fromEntries(['all', ...names].map((n, i) => [n, totals[i]])));
+});
+
+router.post('/logs/send-queued', requireRole('owner'), async (_req, res) => {
+  const waiting = await MessageLog.find({ status: 'pending', automationId: { $ne: null } }).sort({ runAt: 1 }).limit(50).select('_id');
+  const done = { sent: 0, failed: 0, skipped: 0 };
+  for (const { _id } of waiting) {
+    const log = await sendNow(_id);
+    if (log) done[log.status]++;
+  }
+  res.json(done);
+});
+
+router.post('/logs/:id/send', requireRole('owner'), async (req, res) => {
+  const log = await sendNow(req.params.id).catch((e) => { if (e.name === 'CastError') return null; throw e; });
+  log ? res.json({ status: log.status, error: log.error }) : res.status(404).json({ error: 'This message cannot be sent from here' });
 });
 
 router.patch('/:id/active', requireRole('owner'), async (req, res) => {

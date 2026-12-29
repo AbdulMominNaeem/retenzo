@@ -30,7 +30,7 @@ async function withSources(logs) {
     const key = log.dedupeKey || '';
     if (log.automationId) {
       const a = automations.get(String(log.automationId));
-      const run = key.split(':')[2] === 'manual' ? 'Sent with Run now' : '';
+      const run = { manual: 'Sent with Run now', again: 'Sent from Logs' }[key.split(':')[2]] || '';
       return {
         type: 'automation',
         label: a ? `Automation: ${a.name}` : 'Automation (since deleted)',

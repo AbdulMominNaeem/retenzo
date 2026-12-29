@@ -5,7 +5,6 @@ import { toPhoto } from '../logo.js';
 import { money } from '../money.js';
 import { Icon, PageHead, Sheet, Toast } from '../ui.jsx';
 
-const NEXT = { open: 'preparing', preparing: 'ready', ready: 'completed' };
 const emptyItem = { name: '', price: '', category: '', imageUrl: '', barcode: '', trackStock: false, stock: '', available: true };
 const DISCOUNTS = [0, 5, 10, 15, 20, 25, 50];
 // The drawings that come with the app, for the picture list.
@@ -20,7 +19,6 @@ const Picture = ({ item }) => (item.imageUrl
 export default function Pos({ owner }) {
   const [menu, setMenu] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [orders, setOrders] = useState([]);
   const [cart, setCart] = useState({});
   const [cust, setCust] = useState({ name: '', email: '', phone: '', consentEmail: false });
   const [found, setFound] = useState([]);
@@ -38,10 +36,9 @@ export default function Pos({ owner }) {
   const say = (text) => setMsg({ text });
   const fail = (e) => setMsg({ text: e.message, error: true });
 
-  const loadOrders = useCallback(() => api('/pos/orders').then(setOrders).catch(fail), []);
   // The menu comes first: a new till is filled with the starter menu by this request.
   const loadMenu = useCallback(() => api('/menu').then((m) => { setMenu([...m].sort((a, b) => a.sortOrder - b.sortOrder)); return api('/menu/categories').then(setCategories); }).catch(fail), []);
-  useEffect(() => { loadMenu(); loadOrders(); }, [loadMenu, loadOrders]);
+  useEffect(() => { loadMenu(); }, [loadMenu]);
 
   const filteredMenu = useMemo(() => menu.filter((m) => {
     const matchesCategory = category === 'All' || (m.category || 'General') === category;
@@ -99,13 +96,8 @@ export default function Pos({ owner }) {
         customer: hasCust ? { name: cust.name, email: cust.email, phone: cust.phone, consent: { email: cust.consentEmail } } : undefined,
       } });
       setSheet(null); say(`Order ${o.code} placed: ${money(o.total)} paid by ${pay}`);
-      setCart({}); setCust({ name: '', email: '', phone: '', consentEmail: false }); setFound([]); setPercent(0); setRedeemPoints(''); loadOrders(); loadMenu();
+      setCart({}); setCust({ name: '', email: '', phone: '', consentEmail: false }); setFound([]); setPercent(0); setRedeemPoints(''); loadMenu();
     } catch (e) { fail(e); }
-  }
-
-  async function setStatus(id, status) {
-    if (status === 'cancelled' && !confirm('Cancel this order?')) return;
-    try { await api(`/pos/orders/${id}/status`, { method: 'PATCH', body: { status } }); loadOrders(); } catch (e) { fail(e); }
   }
 
   const openItem = (m) => () => {
@@ -163,12 +155,6 @@ export default function Pos({ owner }) {
     page.document.write(`<title>Barcode labels</title><style>body{font:13px sans-serif;display:flex;flex-wrap:wrap;gap:8px}figure{margin:0;padding:8px;border:1px dashed #999;text-align:center;break-inside:avoid}svg{max-width:100%}</style>${labels.join('')}`);
     page.document.close();
     page.print();
-  }
-
-  function receipt(o) {
-    const w = window.open('', '_blank', 'width=320,height=480');
-    w.document.write(`<pre style="font:13px monospace">ORDER ${o.code}\n${new Date(o.placedAt).toLocaleString()}\n--------------------\n${o.items.map((i) => `${i.qty} x ${html(i.name)}  ${money(i.qty * i.price)}`).join('\n')}\n--------------------\nTOTAL ${money(o.total)}\nPaid: ${o.paymentMethod}</pre>`);
-    w.print();
   }
 
   const checkoutBody = (
@@ -241,26 +227,6 @@ export default function Pos({ owner }) {
             })}
           </div>
           {!filteredMenu.length && <div className="empty-state">{menu.length ? 'No items match.' : 'No menu items yet.'}</div>}
-
-          <section className="card">
-            <h3>Recent orders</h3>
-            <ul className="list">
-              {orders.map((o) => (
-                <li key={o._id}>
-                  <div className="item">
-                    <span className="item-main"><strong>{o.code}</strong><small>{(o.items || []).map((i) => `${i.qty}× ${i.name}`).join(', ')}</small></span>
-                    <span className="item-end"><strong>{money(o.total)}</strong><span className={o.status === 'cancelled' ? 'tag bad' : o.status === 'completed' ? 'tag good' : 'tag warm'}>{o.status}</span></span>
-                  </div>
-                  <div className="item-actions">
-                    {NEXT[o.status] && <button onClick={() => setStatus(o._id, NEXT[o.status])}>Mark {NEXT[o.status]}</button>}
-                    {NEXT[o.status] && <button className="ghost danger-button" onClick={() => setStatus(o._id, 'cancelled')}>Cancel</button>}
-                    <button className="ghost" onClick={() => receipt(o)}>Receipt</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {!orders.length && <div className="empty-state">No orders yet.</div>}
-          </section>
         </div>
 
         <aside className="card checkout-panel"><h3>Current order</h3>{checkoutBody}</aside>

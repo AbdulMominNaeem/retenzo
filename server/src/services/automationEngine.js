@@ -60,7 +60,8 @@ async function sweepAll() {
 
 const render = (s, vars) => String(s || '').replace(/{{\s*(\w+)\s*}}/g, (_, k) => vars[k] ?? '');
 
-async function deliver(log) {
+// force: an owner tapped send, so the gap between messages does not apply. Consent still does.
+async function deliver(log, { force = false } = {}) {
   const [cust, auto, rest] = await Promise.all([
     Customer.findById(log.customerId), Automation.findById(log.automationId), Restaurant.findById(log.restaurantId),
   ]);
@@ -81,7 +82,7 @@ async function deliver(log) {
     : log.channel === 'email' ? cust.email : cust.phone;
   if (!to) return finish('skipped', 'no_destination');
   const since = new Date(Date.now() - auto.capHours * 3600000);
-  if (await MessageLog.exists({ customerId: cust._id, status: 'sent', sentAt: { $gte: since }, dedupeKey: { $not: /^reward:/ } })) return finish('skipped', 'frequency_cap');
+  if (!force && await MessageLog.exists({ customerId: cust._id, status: 'sent', sentAt: { $gte: since }, dedupeKey: { $not: /^reward:/ } })) return finish('skipped', 'frequency_cap');
 
   const vars = {
     name: cust.name || 'there', restaurant: rest.name, visits: cust.stats.visits, spend: cust.stats.totalSpend.toFixed(2),
@@ -98,6 +99,21 @@ async function deliver(log) {
     });
     await finish('sent');
   } catch (e) { await finish('failed', String(e.message).slice(0, 300)); }
+}
+
+// Sends one message from the Logs page. A waiting one goes now; a finished one is copied, so the history stays.
+async function sendNow(id) {
+  let log = await MessageLog.findOneAndUpdate({ _id: id, status: 'pending', automationId: { $ne: null } }, { status: 'sending' }, { new: true });
+  if (!log) {
+    const old = await MessageLog.findOne({ _id: id, status: { $in: ['sent', 'failed', 'skipped'] }, automationId: { $ne: null } });
+    if (!old) return null;
+    log = await MessageLog.create({
+      customerId: old.customerId, automationId: old.automationId, channel: old.channel, status: 'sending', runAt: new Date(),
+      dedupeKey: `${old.automationId}:${old.customerId}:again:${Date.now()}`,
+    });
+  }
+  await deliver(log, { force: true });
+  return log;
 }
 
 // Mongo-backed queue: atomically claims due messages so multiple workers never double-send.
@@ -154,4 +170,4 @@ async function runAutomationNow(auto) {
   return { scheduled, eligible: customers.length };
 }
 
-module.exports = { onOrderCreated, sweepTenant, sweepAll, processDue, runAutomationNow, startWorker };
+module.exports = { onOrderCreated, sweepTenant, sweepAll, processDue, runAutomationNow, sendNow, startWorker };

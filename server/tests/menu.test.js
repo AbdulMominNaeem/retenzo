@@ -56,7 +56,10 @@ test('POS orders earn points that show in the customer list, and cancelling take
   const log = async () => (await staff('get', `/api/customers/${customer._id}/points`)).body;
   expect((await log()).map((e) => [e.code, e.earned, e.balance])).toEqual([[second.code, 5, 10], [order.code, 5, 5]]);
 
+  const active = async () => (await staff('get', '/api/orders?status=active')).body.items.map((o) => o.code);
+  expect(await active()).toEqual([second.code, order.code]);
   await staff('patch', `/api/pos/orders/${order._id}/status`, { status: 'cancelled' });
+  expect(await active()).toEqual([second.code]);
   expect(await points()).toBe(5);
   expect((await log())[1]).toMatchObject({ cancelled: true, earned: 0, balance: 0 });
 });

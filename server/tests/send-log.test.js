@@ -5,6 +5,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../src/app');
 const Restaurant = require('../src/models/Restaurant');
 const MessageLog = require('../src/models/MessageLog');
+const Customer = require('../src/models/Customer');
 const { runWithTenant } = require('../src/plugins/tenantScope');
 
 let mongod, owner;
@@ -54,4 +55,35 @@ test('the send log names what each message came from', async () => {
   expect(await list('type=deal')).toEqual(['deal']);
   expect((await owner('get', '/api/automations/logs/counts')).body).toEqual({ all: 7, sent: 5, queued: 1, failed: 1, skipped: 0 });
   expect((await owner('get', '/api/automations/logs/counts?type=location')).body).toEqual({ all: 2, sent: 1, queued: 0, failed: 1, skipped: 0 });
+});
+
+test('the owner can send queued, failed and skipped messages from the log', async () => {
+  const rest = await Restaurant.findOne({ name: 'Bean' });
+  await Restaurant.updateOne({ _id: rest._id }, { 'channels.email.enabled': true });
+  await runWithTenant(rest._id, () => MessageLog.deleteMany({}));
+  const auto = (await owner('post', '/api/automations', { name: 'Hello', trigger: { type: 'first_visit' }, template: { body: 'Hi' } })).body;
+  const [yes, no] = await runWithTenant(rest._id, () => Customer.create([
+    { name: 'Yes', email: 'yes@x.com', consent: { email: true } }, { name: 'No', email: 'no@x.com', consent: { email: false } },
+  ]));
+  const add = (cust, key, status) => runWithTenant(rest._id, () => MessageLog.create({ customerId: cust._id, automationId: auto._id, dedupeKey: key, channel: 'email', status, runAt: new Date(Date.now() + 86400000) }));
+  const failed = await add(yes, 'f', 'failed');
+  await add(yes, 'q1', 'pending');
+  await add(yes, 'q2', 'pending');
+  await add(no, 'q3', 'pending');
+
+  // The second message to one customer goes too; the customer without consent is left alone.
+  expect((await owner('post', '/api/automations/logs/send-queued')).body).toEqual({ sent: 2, failed: 0, skipped: 1 });
+  expect((await owner('post', `/api/automations/logs/${failed._id}/send`)).body.status).toBe('sent');
+  const logs = (await owner('get', '/api/automations/logs')).body;
+  expect(logs).toHaveLength(5); // the failed entry stays, with a new one beside it
+  expect(logs[0].source.detail).toBe('After first visit · Sent from Logs');
+  expect((await owner('post', '/api/automations/logs/nonsense/send')).status).toBe(404);
+});
+
+test('the daily send needs the scheduler secret', async () => {
+  const call = (auth) => request(app).get('/api/cron/send').set(auth ? { Authorization: auth } : {});
+  expect((await call()).status).toBe(401);
+  process.env.CRON_SECRET = 'daily';
+  expect((await call('Bearer wrong')).status).toBe(401);
+  expect((await call('Bearer daily')).status).toBe(200);
 });

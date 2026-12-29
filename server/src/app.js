@@ -63,6 +63,9 @@ app.use('/api/signup-pay', require('./routes/paidSignup'));
 app.use('/api/public', require('./routes/public'));
 app.use('/api/wallet/apple', require('./routes/appleWallet'));
 
+// Called by the host's daily scheduler
+app.use('/api/cron', require('./routes/cron'));
+
 // Super Admin (no tenant)
 app.use('/api/admin', requireAuth, requireRole('superadmin'), require('./routes/admin'));
 

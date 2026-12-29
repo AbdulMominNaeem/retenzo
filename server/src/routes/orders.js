@@ -5,7 +5,8 @@ router.get('/', async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 500);
   const skip = Number(req.query.skip) || 0;
   const filter = {};
-  if (req.query.status) filter.status = String(req.query.status);
+  // 'active' is everything still being made.
+  if (req.query.status) filter.status = req.query.status === 'active' ? { $in: ['open', 'preparing', 'ready'] } : String(req.query.status);
   if (req.query.source) filter.source = String(req.query.source);
   if (req.query.q) {
     const escaped = String(req.query.q).replace(/[.*+?^${}()|[\\]\\]/g, '\\$&');
