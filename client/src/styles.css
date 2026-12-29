@@ -118,6 +118,7 @@ button.item { justify-content: flex-start; background: transparent; color: var(-
 .item-main small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-main.wrap strong, .item-main.wrap small { white-space: normal; overflow-wrap: anywhere; }
 .chips + .card { margin-top: 10px; }
+.menu-list .powered { margin: 10px 0 0; text-align: center; }
 .powered { margin: 0 0 8px; font-size: 13px; }
 .item-end { display: grid; justify-items: end; gap: 4px; flex: none; }
 .item-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px; }

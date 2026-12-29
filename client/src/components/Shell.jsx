@@ -34,6 +34,7 @@ export default function Shell({ user, restaurant, theme, onToggleTheme, onLogout
     <div className="menu-list">
       <button type="button" onClick={onToggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
       <button type="button" onClick={onLogout}><Icon name="logout" />Log out</button>
+      <p className="mute powered">Powered by <strong>Retenzo</strong></p>
     </div>
   );
   const who = (
