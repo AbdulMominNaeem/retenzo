@@ -3,6 +3,8 @@ const mongoose = require('mongoose');
 const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../src/app');
+const bcrypt = require('bcryptjs');
+const User = require('../src/models/User');
 
 let mongod;
 beforeAll(async () => {
@@ -38,7 +40,8 @@ test('staff cannot rename the restaurant', async () => {
 
 test('Super Admin plans switch services off on the server, not only in the menu', async () => {
   const reg = await request(app).post('/api/auth/register-restaurant').send({ restaurantName: 'Plan Cafe', email: 'plan@x.com', password: 'password123' });
-  const admin = await request(app).post('/api/auth/register-admin').send({ email: 'root@x.com', password: 'password12345' });
+  await User.create({ email: 'root@x.com', role: 'superadmin', passwordHash: await bcrypt.hash('password12345', 4) });
+  const admin = await request(app).post('/api/auth/login').send({ email: 'root@x.com', password: 'password12345' });
   const boss = as(admin.body.token);
   const owner = as(reg.body.token);
   await owner('put', '/api/loyalty/settings', { loyalty: { enabled: true } });

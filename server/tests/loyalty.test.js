@@ -217,3 +217,34 @@ test('a lost card link goes only to the number on record, once per ten minutes',
     for (const k of ['TWILIO_SID', 'TWILIO_TOKEN', 'TWILIO_SMS_FROM', 'DEFAULT_COUNTRY_CODE']) delete process.env[k];
   }
 });
+
+test('a nearby customer gets one reminder a day, and the owner sees it', async () => {
+  const t = (await join({ name: 'Near', phone: '03007778888' })).body.token;
+  const here = { lat: 31.5204, lng: 74.3587 };
+  await settings({ location: { ...here, radiusM: 100 } });
+  const at = (body) => api().post(`/api/public/pluto/card/${t}/nearby`).send(body);
+
+  expect((await at({ lat: 'x', lng: 1 })).status).toBe(400);
+  expect((await at(here)).body.status).toBe('off'); // notifications not turned on
+  await api().post(`/api/public/pluto/card/${t}/push`).send({ subscription: { ...subscription, endpoint: `${subscription.endpoint}-near` } });
+  sent.mockClear();
+  expect((await at({ lat: 31.53, lng: 74.3587 })).body.status).toBe('far');
+  expect((await at(here)).body.status).toBe('sent');
+  expect((await at(here)).body.status).toBe('already');
+  expect(sent).toHaveBeenCalledTimes(1);
+
+  const report = (await api().get('/api/loyalty/nearby').set(auth())).body;
+  expect(report.count).toBe(1);
+  expect(report.latest[0].name).toBe('Near');
+});
+
+test('the shop address is looked up on the map', async () => {
+  const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => [{ lat: '31.5', lon: '74.3', display_name: 'Mall Road, Lahore' }] });
+  const res = await api().get('/api/loyalty/geocode?q=Mall%20Road').set(auth());
+  expect(res.body).toEqual({ lat: 31.5, lng: 74.3, address: 'Mall Road, Lahore' });
+  fetchSpy.mockResolvedValue({ ok: true, json: async () => [] });
+  expect((await api().get('/api/loyalty/geocode?q=nowhere').set(auth())).status).toBe(404);
+  expect((await api().get('/api/loyalty/geocode').set(auth())).status).toBe(400);
+  fetchSpy.mockRestore();
+});
+

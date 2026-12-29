@@ -8,6 +8,8 @@ const loyalty = require('../services/loyalty');
 const { findByPhone } = require('../services/ingest');
 const { requireRole } = require('../middleware/auth');
 const wallet = require('../services/wallet');
+const nearby = require('../services/nearby');
+const geocode = require('../services/geocode');
 
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 const DAY = 86400000;
@@ -56,6 +58,7 @@ router.put('/settings', requireRole('owner'), wrap(async (req, res) => {
   for (const k of ['lat', 'lng']) if (location[k] !== undefined) r.location[k] = location[k] === '' || location[k] === null ? undefined : Number(location[k]);
   if (location.radiusM) r.location.radiusM = Number(location.radiusM);
   if (typeof location.message === 'string') r.location.message = location.message;
+  if (typeof location.address === 'string') r.location.address = location.address.slice(0, 300);
   if (logo === null) r.logo = undefined;
   else if (logo !== undefined) {
     if (typeof logo !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 500_000) {
@@ -80,6 +83,27 @@ router.put('/settings', requireRole('owner'), wrap(async (req, res) => {
     }
   }
   res.json({ ok: true });
+}));
+
+router.get('/nearby', wrap(async (_req, res) => res.json(await nearby.recent())));
+
+// Address search for the shop location: ?q=street address, or ?lat=&lng= to name a position.
+router.get('/geocode', requireRole('owner'), wrap(async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 300);
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  if (!q && !(req.query.lat && req.query.lng && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) {
+    return res.status(400).json({ error: 'Enter the shop address' });
+  }
+  try {
+    if (!q) return res.json({ lat, lng, address: await geocode.describe(lat, lng) });
+    const found = await geocode.find(q);
+    if (!found) return res.status(404).json({ error: 'Address not found. Try adding the city, or use your current location.' });
+    res.json(found);
+  } catch (e) {
+    console.error(`Address lookup failed: ${e.message}`);
+    res.status(502).json({ error: 'The map service did not answer. Try again in a minute.' });
+  }
 }));
 
 // Accepts a scanned card QR, the short code, or a phone number.

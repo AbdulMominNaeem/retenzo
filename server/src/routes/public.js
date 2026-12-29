@@ -8,6 +8,7 @@ const loyalty = require('../services/loyalty');
 const push = require('../services/push');
 const wallet = require('../services/wallet');
 const cardLink = require('../services/cardLink');
+const nearby = require('../services/nearby');
 const { loyaltyOn } = require('../services/plans');
 const { normPhone, findByPhone } = require('../services/ingest');
 const { runWithTenant } = require('../plugins/tenantScope');
@@ -109,6 +110,7 @@ router.get('/:slug/card/:token', wrap(async (req, res) => {
     name: c.name, hasBirthday: !!c.birthday, whatsapp: !!c.consent?.whatsapp, code: c.card.code, stamps: c.card.stamps, rewards: c.card.rewards,
     barcode: `RZ:${req.params.token}`,
     pushEnabled: r.channels?.push?.enabled !== false,
+    nearbyEnabled: nearby.enabled(r),
     vapidKey: (await push.vapidKeys()).publicKey,
     appleWallet: wallet.appleEnabled(),
     googleWalletUrl: wallet.googleSaveUrl(r, c),
@@ -154,6 +156,14 @@ router.post('/:slug/card/:token/push', wrap(async (req, res) => {
     { customerId: req.customer._id, endpoint }, { $set: { keys: { p256dh: keys.p256dh, auth: keys.auth } } }, { upsert: true });
   await Customer.updateOne({ _id: req.customer._id }, { $set: { 'consent.push': true } });
   res.status(204).end();
+}));
+
+router.post('/:slug/card/:token/nearby', wrap(async (req, res) => {
+  const { lat, lng, accuracy } = req.body || {};
+  if (typeof lat !== 'number' || typeof lng !== 'number' || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return res.status(400).json({ error: 'Invalid location' });
+  }
+  res.json(await nearby.remind(req.restaurant, req.customer, { lat, lng, accuracy }));
 }));
 
 router.delete('/:slug/card/:token/push', wrap(async (req, res) => {

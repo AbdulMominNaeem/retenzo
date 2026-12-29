@@ -5,7 +5,6 @@ import ThemeToggle from '../components/ThemeToggle.jsx';
 
 export default function Login({ onAuth, initialRegister = false, theme, onToggleTheme }) {
   const [reg, setReg] = useState(initialRegister);
-  const [accountType, setAccountType] = useState('restaurant');
   const [f, setF] = useState({ restaurantName: '', email: '', password: '', mode: 'automation_only' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -16,8 +15,7 @@ export default function Login({ onAuth, initialRegister = false, theme, onToggle
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function create(withCode) {
-    const path = accountType === 'superadmin' ? '/auth/register-admin' : '/auth/register-restaurant';
-    const r = await api(path, { method: 'POST', body: { ...f, code: withCode } });
+    const r = await api('/auth/register-restaurant', { method: 'POST', body: { ...f, code: withCode } });
     setToken(r.token); onAuth();
   }
   const sendCode = () => api('/auth/send-code', { method: 'POST', body: { email: f.email } });
@@ -36,7 +34,7 @@ export default function Login({ onAuth, initialRegister = false, theme, onToggle
         setToken(r.token); return onAuth();
       }
       if (codeStep) return create(code);
-      if (f.password.length < (accountType === 'superadmin' ? 10 : 8)) throw new Error('That password is too short.');
+      if (f.password.length < 8) throw new Error('That password is too short.');
       if ((await sendCode()).required) { setCode(''); setCodeStep(true); } else await create();
     });
   }
@@ -80,18 +78,15 @@ export default function Login({ onAuth, initialRegister = false, theme, onToggle
           <button type="button" className={reg ? '' : 'active'} onClick={mode(false)}>Log in</button>
           <button type="button" className={reg ? 'active' : ''} onClick={mode(true)}>Sign up</button>
         </div>
-        {reg && (
-          <Choice label="Account type" value={accountType} onChange={setAccountType} options={[['restaurant', 'Restaurant'], ['superadmin', 'Super Admin']]} />
-        )}
-        {reg && accountType === 'restaurant' && <label>Restaurant name<input autoComplete="organization" value={f.restaurantName} onChange={set('restaurantName')} required /></label>}
+        {reg && <label>Restaurant name<input autoComplete="organization" value={f.restaurantName} onChange={set('restaurantName')} required /></label>}
         <label>Email<input type="email" autoComplete="email" autoCapitalize="none" value={f.email} onChange={set('email')} required /></label>
-        <label>{reg && accountType === 'superadmin' ? 'Password (10+ characters)' : reg ? 'Password (8+ characters)' : 'Password'}
+        <label>{reg ? 'Password (8+ characters)' : 'Password'}
           <span className="password">
             <input type={show ? 'text' : 'password'} autoComplete={reg ? 'new-password' : 'current-password'} value={f.password} onChange={set('password')} required />
             <button type="button" onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
           </span>
         </label>
-        {reg && accountType === 'restaurant' && (
+        {reg && (
           <Choice stacked label="How will you take orders?" value={f.mode} onChange={(mode) => setF({ ...f, mode })} options={[['automation_only', 'Keep my POS, just follow up'], ['external_pos', 'Connect my existing POS'], ['builtin_pos', 'Use Retenzo POS']]} />
         )}
         {err && <p className="notice err">{err}</p>}

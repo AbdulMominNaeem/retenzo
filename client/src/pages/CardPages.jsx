@@ -8,6 +8,7 @@ import { Icon, Loading, Sheet, Toast } from '../ui.jsx';
 import '../card.css';
 
 const storageKey = (slug) => `retenzo_card_${slug}`;
+const nearbyKey = (slug) => `retenzo_nearby_${slug}`;
 
 function Hero({ shop, children }) {
   return (
@@ -97,6 +98,7 @@ export function Card() {
   const [msg, setMsg] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [details, setDetails] = useState(null);
+  const [remind, setRemind] = useState(() => localStorage.getItem(nearbyKey(slug)) === '1');
   const path = `/public/${slug}/card/${token}`;
 
   // Polling keeps the card current while the customer watches the counter scan it.
@@ -115,6 +117,23 @@ export function Card() {
     return () => link.remove();
   }, [path]);
 
+  // While the card is open, ask the server whether the phone is close to the shop.
+  const watching = remind && subscribed && !!card?.nearbyEnabled;
+  useEffect(() => {
+    if (!watching || !navigator.geolocation) return undefined;
+    let last = 0, done = false;
+    const id = navigator.geolocation.watchPosition(async ({ coords }) => {
+      if (done || Date.now() - last < 30000) return;
+      last = Date.now();
+      try {
+        const r = await api(`${path}/nearby`, { method: 'POST', body: { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy } });
+        if (r.status === 'sent') setMsg(r.message);
+        if (r.status === 'sent' || r.status === 'already') done = true;
+      } catch { last = 0; }
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 30000 });
+    return () => navigator.geolocation.clearWatch(id);
+  }, [watching, path]);
+
   if (!card) return <main className="lc">{err ? <p className="notice err">{err}</p> : <Loading />}</main>;
   const { shop } = card;
   const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window;
@@ -129,7 +148,19 @@ export function Card() {
       await api(`${path}/push`, { method: 'POST', body: { subscription: subscription.toJSON() } });
       setSubscribed(true);
       setMsg('Notifications are on.');
+      return true;
     } catch (e) { setMsg(e.message); }
+  }
+
+  const saveRemind = (on) => { localStorage.setItem(nearbyKey(slug), on ? '1' : '0'); setRemind(on); };
+
+  function enableNearby() {
+    if (!navigator.geolocation) return setMsg('This phone cannot share its location.');
+    navigator.geolocation.getCurrentPosition(async () => {
+      if (!subscribed && !await enablePush()) return;
+      saveRemind(true);
+      setMsg('Done. Open your card when you are out and we will remind you nearby.');
+    }, () => setMsg('Location is blocked. Allow it in your browser settings.'));
   }
 
   async function disablePush() {
@@ -174,6 +205,10 @@ export function Card() {
         {card.pushEnabled && pushSupported && (subscribed
           ? <button className="lc-button" onClick={disablePush}>Turn off notifications</button>
           : <button className="lc-button lc-primary" onClick={enablePush}>Turn on notifications</button>)}
+        {card.nearbyEnabled && card.pushEnabled && pushSupported && (remind && subscribed
+          ? <button className="lc-button" onClick={() => { saveRemind(false); setMsg('Nearby reminders are off.'); }}>Stop nearby reminders</button>
+          : <button className="lc-button" onClick={enableNearby}>Remind me when I’m nearby</button>)}
+        {card.nearbyEnabled && remind && subscribed && <p className="lc-hint">Works while your card is open. Your location is checked, not saved.</p>}
         {shop.referralBonus > 0 && <button className="lc-button" onClick={invite}><Icon name="users" size={20} />Invite a friend · +{shop.referralBonus} stamp</button>}
         <button className="lc-button" onClick={() => setDetails({ name: card.name || '', whatsapp: card.whatsapp, birthday: '' })}>My details</button>
         <p className="lc-hint">Keep this card handy: open your browser menu and choose “Add to Home Screen”.{!pushSupported && ' On iPhone, do that first to get notifications.'}</p>

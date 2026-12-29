@@ -35,6 +35,7 @@ const restaurantSchema = new mongoose.Schema({
     lat: { type: Number, min: -90, max: 90 },
     lng: { type: Number, min: -180, max: 180 },
     radiusM: { type: Number, default: 100, min: 20, max: 1000 },
+    address: { type: String, default: '', trim: true, maxlength: 300 },
     message: { type: String, default: '', trim: true, maxlength: 100 },
   },
   status: { type: String, enum: ['active', 'suspended'], default: 'active' },

@@ -12,9 +12,12 @@ const COLORS = ['#1f2a44', '#2c1b12', '#14513f', '#7a1f36', '#4a2a7a', '#0f4c81'
 export default function Loyalty({ onChanged }) {
   const [s, setS] = useState(null);
   const [msg, setMsg] = useState({});
+  const [reminders, setReminders] = useState(null);
+  const [finding, setFinding] = useState(false);
   const fail = (text) => setMsg({ text, error: true });
+  useEffect(() => { api('/loyalty/nearby').then(setReminders).catch(() => {}); }, []);
   useEffect(() => {
-    api('/loyalty/settings').then((d) => setS({ ...d, loyalty: { ...d.loyalty }, location: { lat: '', lng: '', radiusM: 100, message: '', ...d.location } })).catch((e) => fail(e.message));
+    api('/loyalty/settings').then((d) => setS({ ...d, loyalty: { ...d.loyalty }, location: { lat: '', lng: '', radiusM: 100, message: '', address: '', ...d.location } })).catch((e) => fail(e.message));
   }, []);
   if (!s) return msg.text ? <p className="notice err">{msg.text}</p> : <Loading />;
 
@@ -34,9 +37,26 @@ export default function Loyalty({ onChanged }) {
       onChanged?.(); // the header shows the new logo straight away
     } catch (e) { fail(e.message); }
   }
+  const place = (found) => setS((v) => ({ ...v, location: { ...v.location, ...found } }));
   const locate = () => navigator.geolocation.getCurrentPosition(
-    ({ coords }) => { setS((v) => ({ ...v, location: { ...v.location, lat: coords.latitude.toFixed(6), lng: coords.longitude.toFixed(6) } })); setMsg({ text: 'Location set. Remember to save.' }); },
-    () => fail('Location is not available. Enter the coordinates by hand.'));
+    async ({ coords }) => {
+      const lat = coords.latitude.toFixed(6), lng = coords.longitude.toFixed(6);
+      place({ lat, lng });
+      setMsg({ text: 'Location set. Check the address, then save.' });
+      // The address is only there to check by eye, so a failed lookup is not an error.
+      try { place({ address: (await api(`/loyalty/geocode?lat=${lat}&lng=${lng}`)).address }); } catch { place({ address: '' }); }
+    },
+    () => fail('Location is not available. Type the shop address instead.'),
+    { enableHighAccuracy: true });
+  async function findAddress() {
+    setFinding(true); setMsg({});
+    try {
+      place(await api(`/loyalty/geocode?q=${encodeURIComponent(s.location.address)}`));
+      setMsg({ text: 'Found. Check it on the map, then save.' });
+    } catch (e) { fail(e.message); }
+    setFinding(false);
+  }
+  const hasPlace = s.location.lat !== '' && s.location.lat != null && s.location.lng !== '' && s.location.lng != null;
   async function pickLogo(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -83,21 +103,31 @@ export default function Loyalty({ onChanged }) {
         <details className="card">
           <summary><h3>Location reminder</h3></summary>
           <div className="form">
-            <p className="mute">Customers who saved the card to Apple or Google Wallet see it on their lock screen near your shop.</p>
+            <p className="mute">Customers near your shop get a reminder: from Apple or Google Wallet if they saved the card there, or as a notification when they open their card and have turned nearby reminders on.</p>
             <div className="row">
               <span className={s.wallets.apple ? 'tag good' : 'tag'}>Apple Wallet: {s.wallets.apple ? 'connected' : 'not set up'}</span>
               <span className={s.wallets.google ? 'tag good' : 'tag'}>Google Wallet: {s.wallets.google ? 'connected' : 'not set up'}</span>
             </div>
+            <label>Shop address<input autoComplete="street-address" value={s.location.address ?? ''} maxLength={300} placeholder="Street, city" onChange={location('address')} /></label>
+            <button type="button" className="ghost" disabled={finding || !s.location.address?.trim()} onClick={findAddress}>{finding ? 'Searching…' : 'Find this address'}</button>
             <button type="button" className="big" onClick={locate}>Use my current location</button>
-            {s.location.lat !== '' && s.location.lat != null && <p className="notice ok">Shop location is set. Tap Save below.</p>}
+            {hasPlace && <p className="notice ok">Shop location is set. <a href={`https://www.openstreetmap.org/?mlat=${s.location.lat}&mlon=${s.location.lng}#map=18/${s.location.lat}/${s.location.lng}`} target="_blank" rel="noreferrer">Check it on the map</a>, then tap Save.</p>}
+            <p className="mute">Address search © OpenStreetMap contributors.</p>
             <details><summary>Change it by hand</summary>
             <div className="form-grid">
               <label>Latitude<input type="number" inputMode="decimal" step="any" min="-90" max="90" value={s.location.lat ?? ''} onChange={location('lat')} /></label>
               <label>Longitude<input type="number" inputMode="decimal" step="any" min="-180" max="180" value={s.location.lng ?? ''} onChange={location('lng')} /></label>
-              <label>Radius in metres (Apple)<input type="number" inputMode="numeric" min="20" max="1000" value={s.location.radiusM} onChange={location('radiusM')} /></label>
-              <label>Lock screen text (Apple)<input value={s.location.message} maxLength={100} placeholder={`You are near ${s.name}. Your card is ready.`} onChange={location('message')} /></label>
+              <label>Radius in metres<input type="number" inputMode="numeric" min="20" max="1000" value={s.location.radiusM} onChange={location('radiusM')} /></label>
+              <label>Reminder text<input value={s.location.message} maxLength={100} placeholder={`You are near ${s.name}. Your card is ready.`} onChange={location('message')} /></label>
             </div>
             </details>
+            {reminders && (
+              <>
+                <h3>Nearby reminders sent: {reminders.count} in 30 days</h3>
+                {reminders.latest.map((r) => <p className="mute" key={r.id}>{r.name} · {new Date(r.at).toLocaleString()}</p>)}
+                <p className="mute">Wallet lock screen reminders are not counted: Apple and Google do not report them.</p>
+              </>
+            )}
           </div>
         </details>
         <button className="big wide save-bar">Save</button>
