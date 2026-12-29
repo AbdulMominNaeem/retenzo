@@ -116,6 +116,8 @@ button.item { justify-content: flex-start; background: transparent; color: var(-
 .item-main { display: grid; min-width: 0; flex: 1; }
 .item-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-main small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-main.wrap strong, .item-main.wrap small { white-space: normal; overflow-wrap: anywhere; }
+.chips + .card { margin-top: 10px; }
 .item-end { display: grid; justify-items: end; gap: 4px; flex: none; }
 .item-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px; }
 .item-actions button { min-height: 40px; padding: 6px 14px; font-size: 14px; }

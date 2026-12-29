@@ -16,6 +16,7 @@ import Billing from './pages/Billing.jsx';
 import Scanner from './pages/Scanner.jsx';
 import Profile from './pages/Profile.jsx';
 import Loyalty from './pages/Loyalty.jsx';
+import Logs from './pages/Logs.jsx';
 import { Card, Join } from './pages/CardPages.jsx';
 
 export default function App() {
@@ -75,6 +76,7 @@ export default function App() {
               <Route path="/dashboard/customers" element={<Customers />} />
               <Route path="/dashboard/pos" element={restaurant.mode === 'builtin_pos' ? <Pos owner={owner} /> : <Navigate to="/dashboard" replace />} />
               <Route path="/dashboard/automations" element={only('automations', <Automations restaurant={restaurant} owner={owner} />)} />
+              <Route path="/dashboard/logs" element={only('automations', <Logs />)} />
               <Route path="/dashboard/integrations" element={only('integrations', <Integrations restaurant={restaurant} />, owner)} />
               <Route path="/dashboard/deals" element={only('deals', <Deals owner={owner} />, owner)} />
               <Route path="/dashboard/orders" element={<Orders />} />

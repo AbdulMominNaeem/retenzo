@@ -38,10 +38,30 @@ router.post('/quick-create', requireRole('owner'), async (req, res) => {
 
 router.get('/', async (_req, res) => res.json(await Automation.find().sort({ createdAt: -1 })));
 
+// What the Logs page can narrow by. Queued covers messages waiting and being sent right now.
+const STATUSES = { sent: 'sent', failed: 'failed', skipped: 'skipped', queued: { $in: ['pending', 'sending'] }, pending: 'pending', sending: 'sending' };
+const TYPES = {
+  automation: { automationId: { $ne: null } },
+  deal: { dedupeKey: /^deal-recommendation:/ },
+  location: { dedupeKey: /^nearby:/ },
+  followup: { dedupeKey: /^manual-followup:/ },
+  reward: { dedupeKey: /^reward:/ },
+};
+const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined);
+
 router.get('/logs', async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 500);
-  const logs = await MessageLog.find(req.query.status ? { status: req.query.status } : {}).sort({ createdAt: -1 }).limit(limit).populate('customerId', 'name email phone').lean();
+  const status = own(STATUSES, req.query.status);
+  const logs = await MessageLog.find({ ...own(TYPES, req.query.type), ...(status && { status }) })
+    .sort({ createdAt: -1 }).limit(limit).populate('customerId', 'name email phone').lean();
   res.json(await withSources(logs));
+});
+
+router.get('/logs/counts', async (req, res) => {
+  const type = own(TYPES, req.query.type) || {};
+  const names = ['sent', 'queued', 'failed', 'skipped'];
+  const totals = await Promise.all([MessageLog.countDocuments(type), ...names.map((n) => MessageLog.countDocuments({ ...type, status: STATUSES[n] }))]);
+  res.json(Object.fromEntries(['all', ...names].map((n, i) => [n, totals[i]])));
 });
 
 router.patch('/:id/active', requireRole('owner'), async (req, res) => {

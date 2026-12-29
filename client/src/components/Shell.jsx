@@ -24,6 +24,7 @@ export default function Shell({ user, restaurant, theme, onToggleTheme, onLogout
     pos && orders,
     owner && has('loyalty') && page('/dashboard/loyalty', 'Loyalty card', 'heart'),
     has('automations') && page('/dashboard/automations', 'Automations', 'bolt'),
+    has('automations') && page('/dashboard/logs', 'Logs', 'mail'),
     owner && has('deals') && page('/dashboard/deals', 'Deals', 'gift'),
     owner && has('integrations') && page('/dashboard/integrations', 'Integrations', 'link'),
   ].filter(Boolean);

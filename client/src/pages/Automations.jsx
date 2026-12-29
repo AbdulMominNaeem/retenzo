@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Icon, PageHead, Sheet, Toast } from '../ui.jsx';
 
@@ -7,7 +8,6 @@ const DETAILS = [['name', 'Customer’s name'], ['restaurant', 'Your business na
 const DAYS = [7, 14, 21, 30, 45, 60, 90];
 const AMOUNTS = [1000, 2500, 5000, 10000, 25000, 50000];
 const DELAYS = [[0, 'Straight away'], [60, '1 hour later'], [180, '3 hours later'], [1440, '1 day later'], [4320, '3 days later']];
-const SOURCES = [['', 'All messages'], ['automation', 'Automations'], ['deal', 'Deals'], ['location', 'Location reminders'], ['followup', 'Regular follow-ups'], ['reward', 'Loyalty rewards']];
 // Keeps a value chosen elsewhere selectable.
 const including = (list, value) => (list.includes(value) ? list : [...list, value].sort((a, b) => a - b));
 const formOf = (a) => ({
@@ -18,8 +18,6 @@ const formOf = (a) => ({
 export default function Automations({ restaurant, owner }) {
   const [list, setList] = useState([]);
   const [presets, setPresets] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [kind, setKind] = useState(''); // send log filter
   const [form, setForm] = useState(null); // the automation being written or edited
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
@@ -27,11 +25,8 @@ export default function Automations({ restaurant, owner }) {
   const load = useCallback(() => {
     api('/automations').then(setList).catch((e) => setErr(e.message));
     api('/automations/presets').then(setPresets).catch(() => {});
-    api('/automations/logs?limit=100').then(setLogs).catch(() => {});
   }, []);
   useEffect(() => { load(); }, [load]);
-
-  const shown = logs.filter((l) => !kind || l.source.type === kind);
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const open = (value) => () => { setErr(''); setSaved(''); setForm(value); };
@@ -112,21 +107,7 @@ export default function Automations({ restaurant, owner }) {
         {!list.length && <div className="empty-state">No automations yet.</div>}
       </section>
 
-      <details className="card">
-        <summary><h3>Send log</h3></summary>
-        <label>Show<select value={kind} onChange={(e) => setKind(e.target.value)}>
-          {SOURCES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-        </select></label>
-        <ul className="list">
-          {shown.map((l) => (
-            <li key={l._id} className="item">
-              <span className="item-main"><strong>{l.customerId?.name || l.customerId?.email || 'Customer'}</strong><small>{l.source.label}</small>{l.source.detail && <small>{l.source.detail}</small>}<small>{new Date(l.createdAt).toLocaleString()} · {l.channel === 'push' ? 'card notification' : l.channel}</small>{l.error && <small>{l.error}</small>}</span>
-              <span className={l.status === 'sent' ? 'tag good' : l.status === 'failed' ? 'tag bad' : 'tag'}>{l.status}</span>
-            </li>
-          ))}
-        </ul>
-        {!shown.length && <div className="empty-state">{logs.length ? 'No messages of this kind yet.' : 'No messages sent yet.'}</div>}
-      </details>
+      <p className="mute">See what was sent, queued or failed in <Link to="/dashboard/logs">Logs</Link>.</p>
 
       <Sheet open={!!form} onClose={close} title={form?._id ? 'Edit automation' : 'New automation'}>
         {form && (

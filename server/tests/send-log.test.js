@@ -43,4 +43,15 @@ test('the send log names what each message came from', async () => {
     followup: ['Regular follow-up', 'Sent by you to your email list'],
     reward: ['Loyalty reward', 'Birthday stamps'],
   });
+
+  await runWithTenant(rest._id, async () => {
+    await MessageLog.create({ dedupeKey: 'nearby:c:failed', channel: 'push', status: 'failed', runAt: new Date() });
+    await MessageLog.create({ dedupeKey: `${auto._id}:c:spend`, automationId: auto._id, channel: 'email', status: 'pending', runAt: new Date() });
+  });
+  const list = async (query) => (await owner('get', `/api/automations/logs?${query}`)).body.map((l) => l.source.type);
+  expect(await list('status=queued')).toEqual(['automation']);
+  expect(await list('status=failed')).toEqual(['location']);
+  expect(await list('type=deal')).toEqual(['deal']);
+  expect((await owner('get', '/api/automations/logs/counts')).body).toEqual({ all: 7, sent: 5, queued: 1, failed: 1, skipped: 0 });
+  expect((await owner('get', '/api/automations/logs/counts?type=location')).body).toEqual({ all: 2, sent: 1, queued: 0, failed: 1, skipped: 0 });
 });
