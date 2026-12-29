@@ -35,6 +35,7 @@ export default function Dashboard({ restaurant }) {
   const quick = (to, label, icon) => <Link to={to}><Icon name={icon} />{label}</Link>;
   return (
     <>
+      <p className="mute powered">Powered by <strong>Retenzo</strong></p>
       <header className="welcome">
         {!d.admin && <BrandMark restaurant={restaurant} />}
         <div><h2>{d.admin ? 'All businesses' : restaurant?.name}</h2><p className="mute">The last 30 days</p></div>
@@ -104,8 +105,6 @@ export default function Dashboard({ restaurant }) {
           </section>
         </>
       )}
-
-      <p className="mute powered">Powered by <strong>Retenzo</strong></p>
     </>
   );
 }
